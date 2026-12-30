@@ -1,0 +1,224 @@
+name: Build & Release Zpěvník
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      force_exe_build:
+        description: "Vynutit kompletní sestavení Zpevnik.exe"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-release-latest
+  cancel-in-progress: true
+
+jobs:
+  publish-patch:
+    runs-on: ubuntu-latest
+    outputs:
+      needs_exe_build: ${{ steps.detect.outputs.needs_exe_build }}
+      built_at: ${{ steps.package.outputs.built_at }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Detect whether full Windows EXE rebuild is needed
+        id: detect
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          NEEDS_EXE="false"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.force_exe_build }}" != "false" ]; then
+            NEEDS_EXE="true"
+          else
+            CHANGED=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || echo "ALL")
+            echo "Changed files:"
+            echo "$CHANGED"
+            if echo "$CHANGED" | grep -Eq '^(ALL|main\.py|requirements\.txt|build_exe\.spec|assets/icon\.png|\.github/workflows/build-windows\.yml)$'; then
+              NEEDS_EXE="true"
+            fi
+          fi
+
+          # Also force EXE build if 'latest' release does not have Zpevnik.exe yet
+          if [ "$NEEDS_EXE" = "false" ]; then
+            HAS_EXE=$(gh release view latest --json assets --jq '[.assets[].name] | index("Zpevnik.exe")' 2>/dev/null || echo "null")
+            if [ -z "$HAS_EXE" ] || [ "$HAS_EXE" = "null" ]; then
+              NEEDS_EXE="true"
+            fi
+          fi
+
+          echo "needs_exe_build=$NEEDS_EXE" >> "$GITHUB_OUTPUT"
+          echo "Needs full Windows EXE rebuild: $NEEDS_EXE"
+
+      - name: Build lightweight app_patch.zip and version.json
+        id: package
+        shell: python3 {0}
+        run: |
+          import datetime, json, os, pathlib, re, subprocess, zipfile
+
+          sha = os.environ["GITHUB_SHA"]
+          short_sha = sha[:7]
+          built_at = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+          msg = subprocess.check_output(["git", "log", "-1", "--pretty=%s"], text=True, encoding="utf-8").strip()
+
+          ver_file = pathlib.Path("version.py")
+          content = ver_file.read_text(encoding="utf-8")
+          m_ver = re.search(r'APP_VERSION\s*=\s*"([^"]+)"', content)
+          app_ver = m_ver.group(1) if m_ver else "1.0.0"
+          m_eng = re.search(r'MIN_EXE_ENGINE_VERSION\s*=\s*(\d+)', content)
+          min_engine = int(m_eng.group(1)) if m_eng else 1
+
+          stamped = re.sub(r'BUILD_COMMIT\s*=\s*"[^"]*"', f'BUILD_COMMIT = "{sha}"', content)
+          stamped = re.sub(r'BUILD_SHORT_SHA\s*=\s*"[^"]*"', f'BUILD_SHORT_SHA = "{short_sha}"', stamped)
+          stamped = re.sub(r'BUILD_DATE\s*=\s*"[^"]*"', f'BUILD_DATE = "{built_at}"', stamped)
+
+          dist_dir = pathlib.Path("dist")
+          dist_dir.mkdir(exist_ok=True)
+
+          patch_meta = {
+              "version": app_ver,
+              "commit_sha": sha,
+              "short_sha": short_sha,
+              "built_at": built_at,
+              "commit_message": msg,
+              "min_exe_engine_version": min_engine,
+          }
+
+          patch_zip = dist_dir / "app_patch.zip"
+          with zipfile.ZipFile(patch_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+              zf.writestr("version.py", stamped)
+              zf.writestr("patch_meta.json", json.dumps(patch_meta, indent=2, ensure_ascii=False))
+
+              for py_file in sorted(pathlib.Path("zpevnik").rglob("*.py")):
+                  if "__pycache__" in py_file.parts:
+                      continue
+                  zf.write(py_file, py_file.as_posix())
+
+              assets_dir = pathlib.Path("assets")
+              if assets_dir.is_dir():
+                  for asset_file in sorted(assets_dir.rglob("*")):
+                      if asset_file.is_file() and asset_file.name not in ("icon.png", "icon.ico"):
+                          zf.write(asset_file, asset_file.as_posix())
+
+          patch_size = patch_zip.stat().st_size
+          patch_meta["patch_size_bytes"] = patch_size
+          (dist_dir / "version.json").write_text(
+              json.dumps(patch_meta, indent=2, ensure_ascii=False),
+              encoding="utf-8",
+          )
+
+          notes = (
+              f"Automatické vydání **Zpěvník v{app_ver}** (podporuje bleskové ~{patch_size // 1024} KB aktualizace i samostatný `Zpevnik.exe`).\n\n"
+              f"- **Verze:** v{app_ver}\n"
+              f"- **Commit:** `{sha}` (`{short_sha}`)\n"
+              f"- **Datum sestavení:** {built_at}\n"
+              f"- **Poslední změna:** {msg}\n"
+              f"- **Velikost patche:** {patch_size / 1024:.1f} KB\n"
+          )
+          (dist_dir / "release_notes.md").write_text(notes, encoding="utf-8")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"built_at={built_at}\n")
+          print(f"Created app_patch.zip ({patch_size} bytes)")
+
+      - name: Publish app_patch.zip & version.json to rolling 'latest' Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          git tag -f latest "${{ github.sha }}"
+          git push -f origin latest
+
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest dist/app_patch.zip dist/version.json --clobber
+            gh release edit latest --title "Zpěvník (Latest)" --notes-file dist/release_notes.md --latest
+          else
+            gh release create latest dist/app_patch.zip dist/version.json \
+              --title "Zpěvník (Latest)" \
+              --notes-file dist/release_notes.md \
+              --latest
+          fi
+
+  build-windows:
+    needs: publish-patch
+    if: needs.publish-patch.outputs.needs_exe_build == 'true'
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Stamp build metadata into version.py and main.py
+        shell: python
+        env:
+          BUILT_AT: ${{ needs.publish-patch.outputs.built_at }}
+        run: |
+          import os, pathlib, re
+
+          sha = os.environ["GITHUB_SHA"]
+          short_sha = sha[:7]
+          built_at = os.environ["BUILT_AT"]
+
+          ver_file = pathlib.Path("version.py")
+          content = ver_file.read_text(encoding="utf-8")
+          content = re.sub(r'BUILD_COMMIT\s*=\s*"[^"]*"', f'BUILD_COMMIT = "{sha}"', content)
+          content = re.sub(r'BUILD_SHORT_SHA\s*=\s*"[^"]*"', f'BUILD_SHORT_SHA = "{short_sha}"', content)
+          content = re.sub(r'BUILD_DATE\s*=\s*"[^"]*"', f'BUILD_DATE = "{built_at}"', content)
+          ver_file.write_text(content, encoding="utf-8")
+
+          main_file = pathlib.Path("main.py")
+          m_content = main_file.read_text(encoding="utf-8")
+          m_content = re.sub(r'EXE_BUILT_AT\s*=\s*"[^"]*"', f'EXE_BUILT_AT = "{built_at}"', m_content)
+          main_file.write_text(m_content, encoding="utf-8")
+
+      - name: Ensure multi-size Windows icon (assets/icon.ico)
+        shell: python
+        run: |
+          from pathlib import Path
+          from PIL import Image
+
+          png_path = Path("assets/icon.png")
+          ico_path = Path("assets/icon.ico")
+          if png_path.is_file():
+              im = Image.open(png_path).convert("RGBA")
+              sizes = [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
+              im.save(ico_path, format="ICO", sizes=sizes)
+              print(f"Generated {ico_path} ({ico_path.stat().st_size} bytes)")
+          elif not ico_path.is_file():
+              raise FileNotFoundError("Missing assets/icon.png and assets/icon.ico")
+
+      - name: Build Zpevnik.exe
+        run: pyinstaller --clean --noconfirm build_exe.spec
+
+      - name: Verify Zpevnik.exe was created
+        shell: pwsh
+        run: |
+          if (!(Test-Path "dist/Zpevnik.exe")) { throw "dist/Zpevnik.exe was not generated!" }
+          Get-Item "dist/Zpevnik.exe" | Select-Object Name, Length
+
+      - name: Upload Zpevnik.exe to rolling 'latest' Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          gh release upload latest "dist/Zpevnik.exe" --clobber
