@@ -5,7 +5,7 @@ Desktopová aplikace pro Windows (Python + PySide6) i offline **mobilní/tableto
 ## 📱 Mobilní & tabletová aplikace (Android + iPhone/iPad bez obchodů)
 
 Otevřete v prohlížeči na mobilu nebo tabletu:
-**https://dasvuvs.github.io/ZP-VN-K/**
+**https://dasvuvs.github.io/ZPEVNIK/**
 
 - **Android (Chrome / Edge):** Menu (⋮) → *Přidat na plochu* / *Nainstalovat aplikaci*
 - **iPhone / iPad (Safari):** Tlačítko *Sdílet* → *Přidat na plochu*

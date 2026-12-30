@@ -34,7 +34,7 @@ from zpevnik.core.songbook_sync import (
 )
 from zpevnik.ui.widgets import Card, SimpleWorkerThread
 
-PWA_URL = "https://dasvuvs.github.io/ZP-VN-K/"
+PWA_URL = "https://dasvuvs.github.io/ZPEVNIK/"
 
 
 class SyncTransferDialog(QDialog):
