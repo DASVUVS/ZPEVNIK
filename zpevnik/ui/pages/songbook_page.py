@@ -661,19 +661,23 @@ class SongBookPage(QWidget):
 
         row_top = QHBoxLayout()
         row_top.setSpacing(8)
-        self.btn_back = QPushButton("← Zpět")
+        self.btn_back = QPushButton("Zpět")
+        _apply_icon(self.btn_back, "back.png")
         self.btn_back.clicked.connect(self._back_to_library)
 
-        self.btn_youtube = QPushButton("▶️ YouTube")
+        self.btn_youtube = QPushButton("YouTube")
+        _apply_icon(self.btn_youtube, "youtube.png")
         self.btn_youtube.setToolTip("Otevřít odpovídající video písničky na YouTube")
         self.btn_youtube.clicked.connect(self._open_song_youtube)
 
-        self.btn_source_url = QPushButton("🌐 Zdroj")
+        self.btn_source_url = QPushButton("Zdroj")
+        _apply_icon(self.btn_source_url, "source.png")
         self.btn_source_url.setToolTip("Otevřít původní webovou stránku písničky")
         self.btn_source_url.clicked.connect(self._open_song_source)
         self.btn_source_url.setVisible(False)
 
-        self.btn_toggle_chords = QPushButton("🎸 Akordy")
+        self.btn_toggle_chords = QPushButton("Akordy")
+        _apply_icon(self.btn_toggle_chords, "songbook.png")
         self.btn_toggle_chords.setToolTip("Zobrazit / skrýt horní pruh s diagramy akordů")
         self.btn_toggle_chords.clicked.connect(self._toggle_chord_strip)
 
@@ -686,10 +690,12 @@ class SongBookPage(QWidget):
         _apply_icon(self.btn_edit, "edit.png")
         self.btn_edit.clicked.connect(self._edit_current_song)
 
-        self.btn_copy_song = QPushButton("📋 Kopírovat")
+        self.btn_copy_song = QPushButton("Kopírovat")
+        _apply_icon(self.btn_copy_song, "copy.png")
         self.btn_copy_song.clicked.connect(self._copy_current_song)
 
-        self.btn_export_txt = QPushButton("💾 Export")
+        self.btn_export_txt = QPushButton("Export")
+        _apply_icon(self.btn_export_txt, "export.png")
         self.btn_export_txt.clicked.connect(self._export_current_song)
 
         self.btn_print_pdf = QPushButton("Tisk")
@@ -751,12 +757,14 @@ class SongBookPage(QWidget):
         self.notation_combo.addItem("Mezinárodní (B / Am)", "intl")
         self.notation_combo.currentIndexChanged.connect(self._on_notation_changed)
 
-        self.btn_font_minus = QPushButton("− Zmenšit")
+        self.btn_font_minus = QPushButton("Zmenšit")
+        _apply_icon(self.btn_font_minus, "font_minus.png")
         self.btn_font_minus.setStyleSheet("padding: 6px 12px;")
         self.btn_font_minus.setToolTip("Zmenšit velikost písma")
         self.btn_font_minus.clicked.connect(lambda: self._change_font(-2))
 
-        self.btn_font_plus = QPushButton("+ Zvětšit")
+        self.btn_font_plus = QPushButton("Zvětšit")
+        _apply_icon(self.btn_font_plus, "font_plus.png")
         self.btn_font_plus.setStyleSheet("padding: 6px 12px;")
         self.btn_font_plus.setToolTip("Zvětšit velikost písma")
         self.btn_font_plus.clicked.connect(lambda: self._change_font(2))
@@ -781,7 +789,10 @@ class SongBookPage(QWidget):
         self.btn_autoscroll.setObjectName("PrimaryButton")
         self.btn_autoscroll.clicked.connect(self._toggle_autoscroll)
 
-        self.btn_scroll_top = QPushButton("⏮")
+        self.btn_scroll_top = QPushButton()
+        _apply_icon(self.btn_scroll_top, "scroll_top.png")
+        if self.btn_scroll_top.icon().isNull():
+            self.btn_scroll_top.setText("⏮")
         self.btn_scroll_top.setFixedWidth(36)
         self.btn_scroll_top.setStyleSheet("padding: 6px 0px;")
         self.btn_scroll_top.setToolTip("Skočit na začátek písničky")
@@ -810,7 +821,8 @@ class SongBookPage(QWidget):
         self.lbl_speed_val.setObjectName("MutedLabel")
         self.lbl_speed_val.setFixedWidth(48)
 
-        self.btn_auto_settings = QPushButton("⚙️ Nastavení posunu")
+        self.btn_auto_settings = QPushButton("Nastavení posunu")
+        _apply_icon(self.btn_auto_settings, "scroll_settings.png")
         self.btn_auto_settings.clicked.connect(self._toggle_autoscroll_settings)
 
         row_auto.addWidget(self.btn_autoscroll)
@@ -1386,14 +1398,23 @@ class SongBookPage(QWidget):
             )
         )
 
-        btn_copy = QPushButton("📋 Zkopírovat")
+        def _set_card_icon(btn: QPushButton, icon_file: str) -> None:
+            p = get_asset_path(f"icons/{icon_file}")
+            if p.is_file():
+                btn.setIcon(QIcon(str(p)))
+                btn.setIconSize(QSize(16, 16))
+
+        btn_copy = QPushButton("Zkopírovat")
+        _set_card_icon(btn_copy, "copy.png")
         btn_copy.clicked.connect(lambda _c=False, h=hit, b=btn_copy: self._download_online_song(h, b, copy_only=True))
 
-        btn_open = QPushButton("🔗 Otevřít")
+        btn_open = QPushButton("Otevřít")
+        _set_card_icon(btn_open, "source.png")
         btn_open.clicked.connect(lambda _c=False, u=hit.url: webbrowser.open(u))
 
         yt_query = f"{hit.artist} {hit.title}".strip()
-        btn_yt = QPushButton("▶️ YouTube")
+        btn_yt = QPushButton("YouTube")
+        _set_card_icon(btn_yt, "youtube.png")
         btn_yt.setToolTip("Vyhledat a pustit písničku na YouTube")
         btn_yt.clicked.connect(
             lambda _c=False, q=yt_query: webbrowser.open(

@@ -121,7 +121,7 @@
             <button id="btn-code-send" type="button" class="btn btn-primary btn-full">Odeslat zpěvník a vytvořit kód</button>
             <div id="generated-code-box" class="generated-code-box hidden">
               <div id="generated-code-value" class="code-display">000 000</div>
-              <button id="btn-code-copy" type="button" class="btn btn-ghost btn-sm">Kopírovat kód</button>
+              <button id="btn-code-copy" type="button" class="btn btn-ghost btn-sm"><img src="icons/copy.png" alt="" class="ico-15"><span>Kopírovat kód</span></button>
             </div>
           </div>
 
@@ -144,7 +144,7 @@
           <p class="muted small">Uložte celý zpěvník do souboru <code>.json</code> nebo importujte zálohu (podporuje i <code>.txt</code> a <code>.cho</code>).</p>
 
           <div class="btn-grid">
-            <button id="btn-json-export" type="button" class="btn btn-ghost">Exportovat (.json)</button>
+            <button id="btn-json-export" type="button" class="btn btn-ghost"><img src="icons/export.png" alt="" class="ico-15"><span>Exportovat (.json)</span></button>
             <button id="btn-json-import" type="button" class="btn btn-ghost">Importovat soubor</button>
           </div>
           <input id="file-import-input" type="file" accept=".json,.txt,.cho,.pro,.chordpro,application/json,text/plain" class="hidden">
@@ -217,7 +217,10 @@
         <!-- Clean Navigation Top Bar: Ghost Back left, Title + Author center, icon-only Ghost actions + More menu right -->
         <div class="reader-topbar">
           <div class="reader-back-cell">
-            <button id="btn-reader-back" type="button" class="ghost-btn reader-back-btn" title="Zpět do knihovny">← Zpět</button>
+            <button id="btn-reader-back" type="button" class="ghost-btn reader-back-btn" title="Zpět do knihovny">
+              <img src="icons/back.png" alt="" class="ico-16">
+              <span>Zpět</span>
+            </button>
           </div>
           <div class="reader-title-center">
             <h2 id="reader-title" class="reader-title"></h2>
@@ -236,7 +239,10 @@
             <div class="more-menu-wrap">
               <button id="btn-reader-more" type="button" class="ghost-icon-btn more-dots-btn" title="Další možnosti" aria-label="Více">⋯</button>
               <div id="reader-more-menu" class="popover-menu hidden" role="menu">
-                <button id="btn-reader-copy" type="button" class="popover-item" role="menuitem">Kopírovat text s akordy</button>
+                <button id="btn-reader-copy" type="button" class="popover-item" role="menuitem">
+                  <img src="icons/copy.png" alt="" class="ico-15">
+                  <span>Kopírovat text s akordy</span>
+                </button>
                 <div class="popover-sep"></div>
                 <button id="btn-reader-delete" type="button" class="popover-item popover-danger" role="menuitem">
                   <img src="icons/delete.png" alt="" class="ico-15">

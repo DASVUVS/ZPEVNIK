@@ -5,8 +5,8 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
@@ -34,6 +34,7 @@ from zpevnik.core.songbook_sync import (
     upload_songbook_by_code,
 )
 from zpevnik.ui.widgets import Card, SimpleWorkerThread
+from zpevnik.utils.file_utils import get_asset_path
 
 PWA_URL = "https://dasvuvs.github.io/ZPEVNIK/"
 
@@ -106,7 +107,9 @@ class TransferPage(QWidget):
         self.btn_gen_code.setObjectName("PrimaryButton")
         self.btn_gen_code.clicked.connect(self._upload_with_code)
 
-        self.btn_copy_code = QPushButton("📋 Kopírovat kód")
+        self.btn_copy_code = QPushButton("Kopírovat kód")
+        self.btn_copy_code.setIcon(QIcon(str(get_asset_path("icons/copy.png"))))
+        self.btn_copy_code.setIconSize(QSize(16, 16))
         self.btn_copy_code.setVisible(False)
         self.btn_copy_code.clicked.connect(self._copy_generated_code)
 
@@ -170,7 +173,9 @@ class TransferPage(QWidget):
 
         json_row = QHBoxLayout()
         json_row.setSpacing(10)
-        self.btn_export_json = QPushButton("💾 Exportovat celý zpěvník (.json)")
+        self.btn_export_json = QPushButton("Exportovat celý zpěvník (.json)")
+        self.btn_export_json.setIcon(QIcon(str(get_asset_path("icons/export.png"))))
+        self.btn_export_json.setIconSize(QSize(16, 16))
         self.btn_export_json.clicked.connect(self._export_json)
 
         self.btn_import_json = QPushButton("📂 Importovat ze souboru (.json)")
