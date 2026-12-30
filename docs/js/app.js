@@ -320,14 +320,14 @@
     $("reader-title").textContent = song.title;
     $("reader-author").textContent = song.artist || "Neznámý interpret";
 
-    // Inline segmented key stepper: show actual key (e.g. "Ami" or "Hmi (+2)")
+    // Inline segmented key stepper: show actual key (e.g. "Ami" or "Hmi +2") inside fixed width
     const sign = off > 0 ? `+${off}` : String(off);
     if (effKey !== "—") {
-      $("trans-badge").textContent = off !== 0 ? `${effKey} (${sign})` : effKey;
+      $("trans-badge").textContent = off !== 0 ? `${effKey} ${sign}` : effKey;
     } else {
       $("trans-badge").textContent = sign;
     }
-    $("btn-trans-reset").classList.toggle("hidden", off === 0);
+    $("btn-trans-reset").classList.toggle("is-invisible", off === 0);
 
     $("font-size-badge").textContent = String(settings.fontSize || 16);
     $("btn-notation-toggle").textContent = settings.notation === "cz" ? "H" : "B";

@@ -707,8 +707,10 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 6px;
+  flex-wrap: nowrap;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
 }
 
 /* Inline Segmented Stepper (34px height, subtle dark pill, no thick border) */
@@ -719,6 +721,7 @@ html, body {
   background: rgba(255, 255, 255, 0.05);
   border-radius: 8px;
   overflow: hidden;
+  flex-shrink: 0;
 }
 
 .seg-btn {
@@ -726,12 +729,12 @@ html, body {
   align-items: center;
   justify-content: center;
   height: 34px;
-  min-width: 32px;
-  padding: 0 8px;
+  min-width: 28px;
+  padding: 0 6px;
   border: none;
   background: transparent;
   color: var(--text-muted);
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   font-weight: 600;
   cursor: pointer;
   transition: background 0.12s ease, color 0.12s ease;
@@ -744,26 +747,35 @@ html, body {
   align-items: center;
   justify-content: center;
   height: 34px;
-  min-width: 28px;
-  padding: 0 6px;
-  font-size: 0.86rem;
+  min-width: 26px;
+  padding: 0 5px;
+  font-size: 0.82rem;
   font-weight: 600;
   color: var(--text);
+  white-space: nowrap;
   border-left: 1px solid rgba(255, 255, 255, 0.06);
   border-right: 1px solid rgba(255, 255, 255, 0.06);
 }
 .seg-key {
-  min-width: 44px;
-  padding: 0 10px;
+  width: 66px;
+  padding: 0 4px;
   color: var(--accent);
   font-weight: 700;
+  font-size: 0.8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .seg-reset {
-  width: 30px;
+  width: 26px;
   height: 30px;
-  font-size: 0.95rem;
+  flex-shrink: 0;
+  font-size: 0.92rem;
   color: var(--text-muted);
+}
+.seg-reset.is-invisible {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 /* Clean Ghost Toggle Pills (light up accent ONLY when active) */
@@ -772,13 +784,15 @@ html, body {
   align-items: center;
   justify-content: center;
   height: 34px;
-  padding: 0 11px;
+  padding: 0 9px;
   border: none;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.05);
   color: var(--text-muted);
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: background 0.14s ease, color 0.14s ease;
 }
