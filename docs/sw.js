@@ -1,4 +1,4 @@
-const CACHE_NAME = "zpevnik-pwa-v3";
+const CACHE_NAME = "zpevnik-pwa-v4";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -15,6 +15,8 @@ const APP_SHELL = [
   "./icons/delete.png",
   "./icons/edit.png",
   "./icons/filter.png",
+  "./icons/folders.png",
+  "./icons/print.png",
   "./icons/search.png",
   "./icons/settings.png",
   "./icons/tab-songbook.png",

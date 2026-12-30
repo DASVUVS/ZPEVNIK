@@ -185,8 +185,8 @@
 
           <div class="setting-row">
             <div>
-              <div class="setting-name">Držet ovládací lištu nahoře při posouvání</div>
-              <div class="muted small">Transpozice, velikost písma a posuv zůstávají při scrollu po ruce</div>
+              <div class="setting-name">Plovoucí ovládací lišta dole při hraní</div>
+              <div class="muted small">Transpozice, písmo a posuv plavou dole na dosah palce (jinak nahoře pod názvem)</div>
             </div>
             <input id="setting-sticky-controls" type="checkbox" class="toggle-check">
           </div>
@@ -214,65 +214,72 @@
 
       <!-- ==================== FULLSCREEN SONG READER ==================== -->
       <section id="view-reader" class="view reader-view" aria-label="Čtečka písničky">
-        <!-- Row 1: Back button vertically centered on left, centered Title / Author / Key -->
+        <!-- Clean Navigation Top Bar: Ghost Back left, Title + Author center, icon-only Ghost actions + More menu right -->
         <div class="reader-topbar">
           <div class="reader-back-cell">
-            <button id="btn-reader-back" type="button" class="btn btn-ghost reader-back-btn">← Zpět</button>
+            <button id="btn-reader-back" type="button" class="ghost-btn reader-back-btn" title="Zpět do knihovny">← Zpět</button>
           </div>
           <div class="reader-title-center">
             <h2 id="reader-title" class="reader-title"></h2>
             <div id="reader-author" class="reader-author"></div>
-            <div id="reader-key" class="reader-key"></div>
           </div>
-          <div class="reader-topbar-spacer" aria-hidden="true"></div>
-        </div>
-
-        <!-- Row 2: Action buttons with custom icons -->
-        <div class="reader-action-row">
-          <button id="btn-reader-folders" type="button" class="btn btn-ghost reader-action-btn">
-            <span>Složky</span>
-          </button>
-          <button id="btn-reader-edit" type="button" class="btn btn-ghost reader-action-btn">
-            <img src="icons/edit.png" alt="" class="ico-16">
-            <span>Upravit</span>
-          </button>
-          <button id="btn-reader-print" type="button" class="btn btn-ghost reader-action-btn">
-            <span>Tisk</span>
-          </button>
-          <button id="btn-reader-delete" type="button" class="btn btn-danger reader-action-btn">
-            <img src="icons/delete.png" alt="" class="ico-16">
-            <span>Smazat</span>
-          </button>
-        </div>
-
-        <!-- Controls Panel (optionally sticky to top while scrolling) -->
-        <div id="reader-controls" class="reader-controls is-sticky">
-          <!-- Controls Row A: Transpozice, České/Mezinárodní, Schovat akordy, Font size -->
-          <div class="controls-row">
-            <div class="ctrl-group">
-              <span class="ctrl-label">Transpozice</span>
-              <button id="btn-trans-down" type="button" class="btn btn-ghost ctrl-btn">−</button>
-              <span id="trans-badge" class="ctrl-pill">0</span>
-              <button id="btn-trans-up" type="button" class="btn btn-ghost ctrl-btn">+</button>
-            </div>
-
-            <button id="btn-notation-toggle" type="button" class="btn btn-ghost ctrl-btn-wide">České</button>
-            <button id="btn-chords-toggle" type="button" class="btn btn-ghost ctrl-btn-wide">Schovat akordy</button>
-
-            <div class="ctrl-group">
-              <button id="btn-font-down" type="button" class="btn btn-ghost ctrl-btn">A−</button>
-              <button id="btn-font-up" type="button" class="btn btn-ghost ctrl-btn">A+</button>
+          <div class="reader-nav-actions">
+            <button id="btn-reader-folders" type="button" class="ghost-icon-btn" title="Zařadit do složek" aria-label="Složky">
+              <img src="icons/folders.png" alt="" class="ico-20">
+            </button>
+            <button id="btn-reader-edit" type="button" class="ghost-icon-btn" title="Upravit písničku" aria-label="Upravit">
+              <img src="icons/edit.png" alt="" class="ico-20">
+            </button>
+            <button id="btn-reader-print" type="button" class="ghost-icon-btn" title="Tisk / PDF (1 strana A4)" aria-label="Tisk">
+              <img src="icons/print.png" alt="" class="ico-20">
+            </button>
+            <div class="more-menu-wrap">
+              <button id="btn-reader-more" type="button" class="ghost-icon-btn more-dots-btn" title="Další možnosti" aria-label="Více">⋯</button>
+              <div id="reader-more-menu" class="popover-menu hidden" role="menu">
+                <button id="btn-reader-copy" type="button" class="popover-item" role="menuitem">Kopírovat text s akordy</button>
+                <div class="popover-sep"></div>
+                <button id="btn-reader-delete" type="button" class="popover-item popover-danger" role="menuitem">
+                  <img src="icons/delete.png" alt="" class="ico-15">
+                  <span>Smazat písničku</span>
+                </button>
+              </div>
             </div>
           </div>
+        </div>
 
-          <!-- Controls Row B: Auto-Scroll -->
-          <div class="controls-row scroll-row">
-            <button id="btn-autoscroll" type="button" class="btn btn-primary scroll-toggle-btn">▶ Posuv</button>
+        <!-- Playing Controls Dock (Floating translucent bottom dock by default, or inline top bar if disabled in Settings) -->
+        <div id="reader-controls" class="playing-dock is-floating">
+          <div class="dock-row">
+            <!-- Key / Transposition inline segmented stepper -->
+            <div class="seg-group" aria-label="Tónina a transpozice">
+              <button id="btn-trans-down" type="button" class="seg-btn" title="O půltón níže (−1)">−</button>
+              <span id="trans-badge" class="seg-val seg-key">C</span>
+              <button id="btn-trans-up" type="button" class="seg-btn" title="O půltón výše (+1)">+</button>
+            </div>
+            <button id="btn-trans-reset" type="button" class="ghost-icon-btn seg-reset hidden" title="Vrátit původní tóninu" aria-label="Reset tóniny">↺</button>
+
+            <!-- Font size inline segmented stepper -->
+            <div class="seg-group" aria-label="Velikost písma">
+              <button id="btn-font-down" type="button" class="seg-btn" title="Zmenšit písmo">A−</button>
+              <span id="font-size-badge" class="seg-val">16</span>
+              <button id="btn-font-up" type="button" class="seg-btn" title="Zvětšit písmo">A+</button>
+            </div>
+
+            <!-- Compact H / B notation toggle -->
+            <button id="btn-notation-toggle" type="button" class="dock-toggle" title="Přepnout české (H/Ami) a mezinárodní (B/Am) značení">H</button>
+
+            <!-- Show/Hide chords toggle -->
+            <button id="btn-chords-toggle" type="button" class="dock-toggle is-on" title="Zobrazit / schovat akordy">Akordy</button>
+          </div>
+
+          <!-- Compact Auto-Scroll row -->
+          <div class="dock-row dock-scroll-row">
+            <button id="btn-autoscroll" type="button" class="dock-toggle dock-scroll-btn" title="Spustit / pozastavit autoposuv">▶ Posuv</button>
             <div class="scroll-slider-wrap">
-              <button id="btn-speed-down" type="button" class="btn btn-ghost ctrl-btn" aria-label="Zpomalit posuv">−</button>
+              <button id="btn-speed-down" type="button" class="ghost-icon-btn btn-xs" aria-label="Zpomalit posuv">−</button>
               <input id="scroll-speed" type="range" min="1" max="10" step="1" value="4" class="thick-slider" aria-label="Rychlost posuvu">
-              <button id="btn-speed-up" type="button" class="btn btn-ghost ctrl-btn" aria-label="Zrychlit posuv">+</button>
-              <span id="scroll-speed-val" class="speed-badge">4</span>
+              <button id="btn-speed-up" type="button" class="ghost-icon-btn btn-xs" aria-label="Zrychlit posuv">+</button>
+              <span id="scroll-speed-val" class="speed-num">4</span>
             </div>
           </div>
         </div>

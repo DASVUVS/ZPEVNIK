@@ -172,9 +172,10 @@ def test_songbook_custom_folders_db_and_ui(tmp_path: Path) -> None:
     page._select_folder(f_taborak.id)
     assert page.table.rowCount() == 2
 
-    # Open song detail & verify folder count button
+    # Open song detail & verify icon-only folder button tooltip and inline key stepper
     page.open_song(s1)
-    assert page.btn_song_folders.text() == "📁 Složky (2)"
+    assert "(2)" in page.btn_song_folders.toolTip()
+    assert not page.btn_tr_reset.isVisible()
 
     # Rename folder and delete folder without deleting songs
     renamed = db.rename_folder(f_rock.id, "Rockovky")

@@ -451,4 +451,95 @@ QMenu::item:selected {
     background-color: #1D222D;
     color: #FFFFFF;
 }
+
+/* Linear Ghost Buttons & 34px Inline Segmented Controls */
+QPushButton#GhostButton {
+    background-color: transparent;
+    color: #8B93A4;
+    border: none;
+    border-radius: 7px;
+    padding: 6px 10px;
+    font-weight: 500;
+}
+
+QPushButton#GhostButton:hover {
+    background-color: #171A21;
+    color: #FFFFFF;
+}
+
+QPushButton#GhostIconButton {
+    background-color: transparent;
+    color: #8B93A4;
+    border: none;
+    border-radius: 7px;
+    padding: 0px;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+QPushButton#GhostIconButton:hover {
+    background-color: #171A21;
+    color: #FFFFFF;
+}
+
+QFrame#SegmentedPill {
+    background-color: #151820;
+    border: none;
+    border-radius: 8px;
+}
+
+QPushButton#SegBtn {
+    background-color: transparent;
+    color: #94A3B8;
+    border: none;
+    border-radius: 6px;
+    padding: 0px 8px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+QPushButton#SegBtn:hover {
+    background-color: #202531;
+    color: #FFFFFF;
+}
+
+QLabel#SegKeyLabel {
+    background-color: transparent;
+    color: #28B5F6;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 0px 8px;
+    border-left: 1px solid #222632;
+    border-right: 1px solid #222632;
+}
+
+QLabel#SegValLabel {
+    background-color: transparent;
+    color: #E2E8F0;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 0px 7px;
+    border-left: 1px solid #222632;
+    border-right: 1px solid #222632;
+}
+
+QPushButton#TogglePill {
+    background-color: #151820;
+    color: #8B93A4;
+    border: none;
+    border-radius: 8px;
+    padding: 0px 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+QPushButton#TogglePill:hover {
+    background-color: #1D222D;
+    color: #FFFFFF;
+}
+
+QPushButton#TogglePill[active="true"] {
+    background-color: rgba(40, 181, 246, 0.16);
+    color: #28B5F6;
+}
 """

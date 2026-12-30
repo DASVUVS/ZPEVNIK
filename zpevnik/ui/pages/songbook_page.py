@@ -6,8 +6,8 @@ import webbrowser
 from pathlib import Path
 from urllib.parse import quote_plus, unquote
 
-from PySide6.QtCore import QElapsedTimer, QPoint, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QCursor, QDesktopServices, QGuiApplication, QWheelEvent
+from PySide6.QtCore import QElapsedTimer, QPoint, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QCursor, QDesktopServices, QGuiApplication, QIcon, QWheelEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -54,7 +54,7 @@ from zpevnik.core.songbook_scraper import (
     search_songs_online,
 )
 from zpevnik.ui.widgets import Card, SimpleWorkerThread
-from zpevnik.utils.file_utils import sanitize_filename
+from zpevnik.utils.file_utils import get_asset_path, sanitize_filename
 
 
 class ChordHoverPopup(QFrame):
@@ -640,183 +640,217 @@ class SongBookPage(QWidget):
         self.main_stack.addWidget(browse_page)
 
         # =====================================================================
-        # VIEW 1: Song Detail & Transposition Viewer
+        # VIEW 1: Song Detail & Transposition Viewer (Linear Minimal 2-Zone UI)
         # =====================================================================
         detail_page = QWidget()
         det_layout = QVBoxLayout(detail_page)
-        det_layout.setContentsMargins(24, 16, 24, 16)
+        det_layout.setContentsMargins(24, 14, 24, 16)
         det_layout.setSpacing(10)
 
-        # Top control bar
-        ctrl_card = Card()
-        ctrl_vbox = QVBoxLayout(ctrl_card)
-        ctrl_vbox.setContentsMargins(14, 10, 14, 10)
-        ctrl_vbox.setSpacing(8)
+        def _make_ghost_icon_btn(icon_file: str, fallback_emoji: str, tooltip: str) -> QPushButton:
+            b = QPushButton()
+            b.setObjectName("GhostIconButton")
+            b.setFixedSize(36, 36)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setToolTip(tooltip)
+            p = get_asset_path(f"icons/{icon_file}")
+            if p.is_file():
+                b.setIcon(QIcon(str(p)))
+                b.setIconSize(QSize(20, 20))
+            else:
+                b.setText(fallback_emoji)
+            return b
 
-        row_top = QHBoxLayout()
-        row_top.setSpacing(8)
+        # --- ZONE 1: Clean Ghost Navigation Bar (Back + Title/Artist + Icon-only Actions + More ...) ---
+        nav_row = QHBoxLayout()
+        nav_row.setContentsMargins(0, 0, 0, 4)
+        nav_row.setSpacing(10)
+
         self.btn_back = QPushButton("← Zpět")
+        self.btn_back.setObjectName("GhostButton")
+        self.btn_back.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_back.clicked.connect(self._back_to_library)
 
-        self.btn_youtube = QPushButton("▶️ YouTube")
-        self.btn_youtube.setToolTip("Otevřít odpovídající video písničky na YouTube")
-        self.btn_youtube.clicked.connect(self._open_song_youtube)
+        self.detail_title_lbl = QLabel("")
+        self.detail_title_lbl.setObjectName("PageTitle")
+        self.detail_title_lbl.setStyleSheet("font-size: 19px; font-weight: 700; color: #FFFFFF; background: transparent;")
 
-        self.btn_source_url = QPushButton("🌐 Zdroj")
-        self.btn_source_url.setToolTip("Otevřít původní webovou stránku písničky")
-        self.btn_source_url.clicked.connect(self._open_song_source)
-        self.btn_source_url.setVisible(False)
+        self.btn_song_folders = _make_ghost_icon_btn("folders.png", "📁", "Zařadit do složek")
+        self.btn_song_folders.clicked.connect(self._edit_current_song_folders)
 
-        self.btn_toggle_chords = QPushButton("🎸 Akordy")
+        self.btn_edit = _make_ghost_icon_btn("edit.png", "✏️", "Upravit písničku")
+        self.btn_edit.clicked.connect(self._edit_current_song)
+
+        self.btn_print_pdf = _make_ghost_icon_btn("print.png", "🖨️", "Tisk / A4 PDF (1 stránka)")
+        self.btn_print_pdf.clicked.connect(self._print_current_song)
+
+        self.btn_more_song = QPushButton("⋯")
+        self.btn_more_song.setObjectName("GhostIconButton")
+        self.btn_more_song.setFixedSize(36, 36)
+        self.btn_more_song.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_more_song.setToolTip("Další možnosti (YouTube, kopírovat, export, smazat)")
+        self.btn_more_song.clicked.connect(self._open_song_more_menu)
+
+        nav_row.addWidget(self.btn_back)
+        nav_row.addWidget(self.detail_title_lbl, 1)
+        nav_row.addWidget(self.btn_song_folders)
+        nav_row.addWidget(self.btn_edit)
+        nav_row.addWidget(self.btn_print_pdf)
+        nav_row.addWidget(self.btn_more_song)
+        det_layout.addLayout(nav_row)
+
+        # --- ZONE 2: Playing Controls Bar (Compact 34px inline segmented pills, zero visual clutter) ---
+        play_bar = QFrame()
+        play_bar.setStyleSheet(
+            "QFrame { background-color: #111318; border-top: 1px solid #1C2029; border-bottom: 1px solid #1C2029; }"
+        )
+        play_vbox = QVBoxLayout(play_bar)
+        play_vbox.setContentsMargins(10, 8, 10, 8)
+        play_vbox.setSpacing(8)
+
+        row_play = QHBoxLayout()
+        row_play.setSpacing(8)
+
+        # 1) Key / Transposition inline segmented stepper: [ − | Ami | + ] + smart hidden Reset ↺
+        key_pill = QFrame()
+        key_pill.setObjectName("SegmentedPill")
+        key_pill.setFixedHeight(34)
+        kp_layout = QHBoxLayout(key_pill)
+        kp_layout.setContentsMargins(2, 0, 2, 0)
+        kp_layout.setSpacing(0)
+
+        self.btn_tr_down = QPushButton("−")
+        self.btn_tr_down.setObjectName("SegBtn")
+        self.btn_tr_down.setFixedSize(32, 34)
+        self.btn_tr_down.setToolTip("Posunout tóninu o půltón dolů (−1)")
+        self.btn_tr_down.clicked.connect(lambda: self._change_transpose(-1))
+
+        self.lbl_tr_val = QLabel("C")
+        self.lbl_tr_val.setObjectName("SegKeyLabel")
+        self.lbl_tr_val.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lbl_tr_val.setMinimumWidth(46)
+
+        self.btn_tr_up = QPushButton("+")
+        self.btn_tr_up.setObjectName("SegBtn")
+        self.btn_tr_up.setFixedSize(32, 34)
+        self.btn_tr_up.setToolTip("Posunout tóninu o půltón nahoru (+1)")
+        self.btn_tr_up.clicked.connect(lambda: self._change_transpose(1))
+
+        kp_layout.addWidget(self.btn_tr_down)
+        kp_layout.addWidget(self.lbl_tr_val)
+        kp_layout.addWidget(self.btn_tr_up)
+
+        self.btn_tr_reset = QPushButton("↺")
+        self.btn_tr_reset.setObjectName("GhostIconButton")
+        self.btn_tr_reset.setFixedSize(32, 34)
+        self.btn_tr_reset.setToolTip("Vrátit původní tóninu (Reset)")
+        self.btn_tr_reset.setVisible(False)
+        self.btn_tr_reset.clicked.connect(lambda: self._set_transpose(0))
+
+        # 2) Font size inline segmented stepper: [ A− | 15 | A+ ]
+        font_pill = QFrame()
+        font_pill.setObjectName("SegmentedPill")
+        font_pill.setFixedHeight(34)
+        fp_layout = QHBoxLayout(font_pill)
+        fp_layout.setContentsMargins(2, 0, 2, 0)
+        fp_layout.setSpacing(0)
+
+        self.btn_font_minus = QPushButton("A−")
+        self.btn_font_minus.setObjectName("SegBtn")
+        self.btn_font_minus.setFixedHeight(34)
+        self.btn_font_minus.setToolTip("Zmenšit písmo")
+        self.btn_font_minus.clicked.connect(lambda: self._change_font(-2))
+
+        self.lbl_font_val = QLabel(str(self._font_size))
+        self.lbl_font_val.setObjectName("SegValLabel")
+        self.lbl_font_val.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lbl_font_val.setMinimumWidth(30)
+
+        self.btn_font_plus = QPushButton("A+")
+        self.btn_font_plus.setObjectName("SegBtn")
+        self.btn_font_plus.setFixedHeight(34)
+        self.btn_font_plus.setToolTip("Zvětšit písmo")
+        self.btn_font_plus.clicked.connect(lambda: self._change_font(2))
+
+        fp_layout.addWidget(self.btn_font_minus)
+        fp_layout.addWidget(self.lbl_font_val)
+        fp_layout.addWidget(self.btn_font_plus)
+
+        # 3) Compact H / B Notation toggle
+        self.btn_notation_toggle = QPushButton("H")
+        self.btn_notation_toggle.setObjectName("TogglePill")
+        self.btn_notation_toggle.setFixedHeight(34)
+        self.btn_notation_toggle.setProperty("active", "true")
+        self.btn_notation_toggle.setToolTip("Značení akordů: H (České: H / Ami) ↔ B (Mezinárodní: B / Am)")
+        self.btn_notation_toggle.clicked.connect(self._toggle_notation)
+
+        # 4) Chord diagrams strip toggle (lights up cyan when active)
+        self.btn_toggle_chords = QPushButton("Akordy")
+        self.btn_toggle_chords.setObjectName("TogglePill")
+        self.btn_toggle_chords.setFixedHeight(34)
+        self.btn_toggle_chords.setProperty("active", "true")
         self.btn_toggle_chords.setToolTip("Zobrazit / skrýt horní pruh s diagramy akordů")
         self.btn_toggle_chords.clicked.connect(self._toggle_chord_strip)
 
-        self.btn_song_folders = QPushButton("📁 Složky")
-        self.btn_song_folders.setToolTip("Zařadit písničku do vlastních složek")
-        self.btn_song_folders.clicked.connect(self._edit_current_song_folders)
-
-        self.btn_edit = QPushButton("✏️ Upravit")
-        self.btn_edit.clicked.connect(self._edit_current_song)
-
-        self.btn_copy_song = QPushButton("📋 Kopírovat")
-        self.btn_copy_song.clicked.connect(self._copy_current_song)
-
-        self.btn_export_txt = QPushButton("💾 Export")
-        self.btn_export_txt.clicked.connect(self._export_current_song)
-
-        self.btn_print_pdf = QPushButton("🖨️ Tisk")
-        self.btn_print_pdf.setToolTip("Vygeneruje tiskové PDF (název, diagramy akordů, text s akordy) a otevře náhled k tisku")
-        self.btn_print_pdf.clicked.connect(self._print_current_song)
-
-        self.btn_delete_song = QPushButton("🗑️")
-        self.btn_delete_song.setToolTip("Smazat písničku")
-        self.btn_delete_song.setObjectName("DangerButton")
-        self.btn_delete_song.setFixedWidth(40)
-        self.btn_delete_song.setStyleSheet("padding: 6px 0px;")
-        self.btn_delete_song.clicked.connect(self._delete_current_song)
-
-        row_top.addWidget(self.btn_back)
-        row_top.addWidget(self.btn_youtube)
-        row_top.addWidget(self.btn_source_url)
-        row_top.addWidget(self.btn_toggle_chords)
-        row_top.addWidget(self.btn_song_folders)
-        row_top.addStretch()
-        row_top.addWidget(self.btn_edit)
-        row_top.addWidget(self.btn_copy_song)
-        row_top.addWidget(self.btn_export_txt)
-        row_top.addWidget(self.btn_print_pdf)
-        row_top.addWidget(self.btn_delete_song)
-        ctrl_vbox.addLayout(row_top)
-
-        # Transposition + Notation + Font row
-        row_play = QHBoxLayout()
-        row_play.setSpacing(6)
-
-        lbl_tr = QLabel("Transpozice:")
-        lbl_tr.setObjectName("SectionLabel")
-        self.btn_tr_down = QPushButton("−")
-        self.btn_tr_down.setFixedWidth(38)
-        self.btn_tr_down.setStyleSheet("padding: 6px 0px; font-size: 16px; font-weight: 700;")
-        self.btn_tr_down.setToolTip("Posunout o půltón dolů (−1)")
-        self.btn_tr_down.clicked.connect(lambda: self._change_transpose(-1))
-
-        self.lbl_tr_val = QLabel("0")
-        self.lbl_tr_val.setObjectName("PlatformBadge")
-        self.lbl_tr_val.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.lbl_tr_val.setFixedWidth(42)
-
-        self.btn_tr_up = QPushButton("+")
-        self.btn_tr_up.setFixedWidth(38)
-        self.btn_tr_up.setStyleSheet("padding: 6px 0px; font-size: 16px; font-weight: 700;")
-        self.btn_tr_up.setToolTip("Posunout o půltón nahoru (+1)")
-        self.btn_tr_up.clicked.connect(lambda: self._change_transpose(1))
-
-        self.btn_tr_reset = QPushButton("Reset")
-        self.btn_tr_reset.clicked.connect(lambda: self._set_transpose(0))
-
-        self.notation_combo = QComboBox()
-        self.notation_combo.addItem("České (H / Ami)", "cz")
-        self.notation_combo.addItem("Mezinárodní (B / Am)", "intl")
-        self.notation_combo.currentIndexChanged.connect(self._on_notation_changed)
-
-        self.btn_font_minus = QPushButton("− Zmenšit")
-        self.btn_font_minus.setStyleSheet("padding: 6px 12px;")
-        self.btn_font_minus.setToolTip("Zmenšit velikost písma")
-        self.btn_font_minus.clicked.connect(lambda: self._change_font(-2))
-
-        self.btn_font_plus = QPushButton("+ Zvětšit")
-        self.btn_font_plus.setStyleSheet("padding: 6px 12px;")
-        self.btn_font_plus.setToolTip("Zvětšit velikost písma")
-        self.btn_font_plus.clicked.connect(lambda: self._change_font(2))
-
-        row_play.addWidget(lbl_tr)
-        row_play.addWidget(self.btn_tr_down)
-        row_play.addWidget(self.lbl_tr_val)
-        row_play.addWidget(self.btn_tr_up)
-        row_play.addWidget(self.btn_tr_reset)
-        row_play.addSpacing(8)
-        row_play.addWidget(self.notation_combo)
-        row_play.addStretch()
-        row_play.addWidget(self.btn_font_minus)
-        row_play.addWidget(self.btn_font_plus)
-        ctrl_vbox.addLayout(row_play)
-
-        # Autoposun bar
-        row_auto = QHBoxLayout()
-        row_auto.setSpacing(8)
-
-        self.btn_autoscroll = QPushButton("▶ Autoposun")
-        self.btn_autoscroll.setObjectName("PrimaryButton")
+        # 5) Auto-scroll toggle + compact inline speed slider
+        self.btn_autoscroll = QPushButton("▶ Posuv")
+        self.btn_autoscroll.setObjectName("TogglePill")
+        self.btn_autoscroll.setFixedHeight(34)
+        self.btn_autoscroll.setProperty("active", "false")
         self.btn_autoscroll.clicked.connect(self._toggle_autoscroll)
 
         self.btn_scroll_top = QPushButton("⏮")
-        self.btn_scroll_top.setFixedWidth(36)
-        self.btn_scroll_top.setStyleSheet("padding: 6px 0px;")
+        self.btn_scroll_top.setObjectName("GhostIconButton")
+        self.btn_scroll_top.setFixedSize(30, 34)
         self.btn_scroll_top.setToolTip("Skočit na začátek písničky")
         self.btn_scroll_top.clicked.connect(self._scroll_to_top)
 
-        lbl_spd = QLabel("Rychlost:")
-        lbl_spd.setObjectName("MutedLabel")
-
         self.btn_spd_down = QPushButton("−")
-        self.btn_spd_down.setFixedWidth(32)
-        self.btn_spd_down.setStyleSheet("padding: 4px 0px; font-size: 15px; font-weight: 700;")
+        self.btn_spd_down.setObjectName("GhostIconButton")
+        self.btn_spd_down.setFixedSize(26, 34)
         self.btn_spd_down.clicked.connect(lambda: self.speed_slider.setValue(max(1, self.speed_slider.value() - 1)))
 
         self.speed_slider = QSlider(Qt.Orientation.Horizontal)
         self.speed_slider.setRange(1, 20)
         self.speed_slider.setValue(5)
-        self.speed_slider.setFixedWidth(130)
+        self.speed_slider.setFixedWidth(100)
         self.speed_slider.valueChanged.connect(self._on_speed_changed)
 
         self.btn_spd_up = QPushButton("+")
-        self.btn_spd_up.setFixedWidth(32)
-        self.btn_spd_up.setStyleSheet("padding: 4px 0px; font-size: 15px; font-weight: 700;")
+        self.btn_spd_up.setObjectName("GhostIconButton")
+        self.btn_spd_up.setFixedSize(26, 34)
         self.btn_spd_up.clicked.connect(lambda: self.speed_slider.setValue(min(20, self.speed_slider.value() + 1)))
 
-        self.lbl_speed_val = QLabel("5 / 20")
+        self.lbl_speed_val = QLabel("5")
         self.lbl_speed_val.setObjectName("MutedLabel")
-        self.lbl_speed_val.setFixedWidth(48)
+        self.lbl_speed_val.setFixedWidth(22)
+        self.lbl_speed_val.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        self.btn_auto_settings = QPushButton("⚙️ Nastavení posunu")
+        self.btn_auto_settings = QPushButton("⚙️")
+        self.btn_auto_settings.setObjectName("GhostIconButton")
+        self.btn_auto_settings.setFixedSize(32, 34)
+        self.btn_auto_settings.setToolTip("Nastavení autoposunu")
         self.btn_auto_settings.clicked.connect(self._toggle_autoscroll_settings)
 
-        row_auto.addWidget(self.btn_autoscroll)
-        row_auto.addWidget(self.btn_scroll_top)
-        row_auto.addSpacing(6)
-        row_auto.addWidget(lbl_spd)
-        row_auto.addWidget(self.btn_spd_down)
-        row_auto.addWidget(self.speed_slider)
-        row_auto.addWidget(self.btn_spd_up)
-        row_auto.addWidget(self.lbl_speed_val)
-        row_auto.addStretch()
-        row_auto.addWidget(self.btn_auto_settings)
-        ctrl_vbox.addLayout(row_auto)
+        row_play.addWidget(key_pill)
+        row_play.addWidget(self.btn_tr_reset)
+        row_play.addWidget(font_pill)
+        row_play.addWidget(self.btn_notation_toggle)
+        row_play.addWidget(self.btn_toggle_chords)
+        row_play.addStretch()
+        row_play.addWidget(self.btn_autoscroll)
+        row_play.addWidget(self.btn_scroll_top)
+        row_play.addWidget(self.btn_spd_down)
+        row_play.addWidget(self.speed_slider)
+        row_play.addWidget(self.btn_spd_up)
+        row_play.addWidget(self.lbl_speed_val)
+        row_play.addWidget(self.btn_auto_settings)
+        play_vbox.addLayout(row_play)
 
         # Collapsible Autoposun Settings panel
         self.autoscroll_settings_box = QFrame()
         self.autoscroll_settings_box.setStyleSheet(
-            "QFrame { background-color: #11151E; border: 1px solid #262E42; border-radius: 8px; }"
+            "QFrame { background-color: #0E1015; border: 1px solid #1E222B; border-radius: 7px; }"
         )
         self.autoscroll_settings_box.setVisible(False)
         as_row = QHBoxLayout(self.autoscroll_settings_box)
@@ -843,19 +877,9 @@ class SongBookPage(QWidget):
         as_row.addWidget(self.chk_pause_on_wheel)
         as_row.addWidget(self.chk_stop_at_end)
         as_row.addStretch()
-        ctrl_vbox.addWidget(self.autoscroll_settings_box)
+        play_vbox.addWidget(self.autoscroll_settings_box)
 
-        det_layout.addWidget(ctrl_card)
-
-        # Song title + key strip
-        info_strip = QHBoxLayout()
-        self.detail_title_lbl = QLabel("")
-        self.detail_title_lbl.setObjectName("PageTitle")
-        self.detail_key_badge = QLabel("")
-        self.detail_key_badge.setObjectName("GifHintBadge")
-        info_strip.addWidget(self.detail_title_lbl, 1)
-        info_strip.addWidget(self.detail_key_badge)
-        det_layout.addLayout(info_strip)
+        det_layout.addWidget(play_bar)
 
         # Top horizontal Guitar Chord Diagrams strip
         self.chord_strip_scroll = QScrollArea()
@@ -1486,15 +1510,48 @@ class SongBookPage(QWidget):
         if self._current_song:
             self._open_song_folders_dialog(self._current_song)
 
+    @staticmethod
+    def _set_toggle_active(btn: QPushButton, active: bool) -> None:
+        btn.setProperty("active", "true" if active else "false")
+        btn.style().unpolish(btn)
+        btn.style().polish(btn)
+
+    def _open_song_more_menu(self) -> None:
+        if not self._current_song:
+            return
+        menu = QMenu(self)
+        act_yt = menu.addAction("▶️ Otevřít na YouTube")
+        act_src = None
+        if self._current_song.source_url and self._current_song.source_url.startswith(("http://", "https://")):
+            act_src = menu.addAction(f"🌐 Otevřít zdroj ({self._current_song.source or 'web'})")
+        menu.addSeparator()
+        act_copy = menu.addAction("📋 Kopírovat text s akordy")
+        act_export = menu.addAction("💾 Exportovat do TXT")
+        menu.addSeparator()
+        act_delete = menu.addAction("🗑️ Smazat písničku")
+
+        pos = self.btn_more_song.mapToGlobal(QPoint(0, self.btn_more_song.height() + 4))
+        chosen = menu.exec(pos)
+        if chosen == act_yt:
+            self._open_song_youtube()
+        elif act_src is not None and chosen == act_src:
+            self._open_song_source()
+        elif chosen == act_copy:
+            self._copy_current_song()
+        elif chosen == act_export:
+            self._export_current_song()
+        elif chosen == act_delete:
+            self._delete_current_song()
+
     def _update_detail_folders_button(self) -> None:
         if not self._current_song or self._current_song.id is None:
-            self.btn_song_folders.setText("📁 Složky")
+            self.btn_song_folders.setToolTip("Zařadit do složek")
             return
         f_ids = self.db.get_song_folder_ids(self._current_song.id)
         if f_ids:
-            self.btn_song_folders.setText(f"📁 Složky ({len(f_ids)})")
+            self.btn_song_folders.setToolTip(f"Zařadit do složek ({len(f_ids)})")
         else:
-            self.btn_song_folders.setText("📁 Složky")
+            self.btn_song_folders.setToolTip("Zařadit do složek")
 
     def _render_chord_strip(self, song: SongRecord) -> None:
         while self.chord_strip_layout.count() > 1:
@@ -1519,6 +1576,7 @@ class SongBookPage(QWidget):
 
     def _toggle_chord_strip(self) -> None:
         self._show_chord_strip = not self._show_chord_strip
+        self._set_toggle_active(self.btn_toggle_chords, self._show_chord_strip)
         if self._current_song:
             has_chords = self.chord_strip_layout.count() > 1
             self.chord_strip_scroll.setVisible(self._show_chord_strip and has_chords)
@@ -1546,7 +1604,7 @@ class SongBookPage(QWidget):
         self.autoscroll_settings_box.setVisible(not self.autoscroll_settings_box.isVisible())
 
     def _on_speed_changed(self, value: int) -> None:
-        self.lbl_speed_val.setText(f"{value} / 20")
+        self.lbl_speed_val.setText(str(value))
 
     def _scroll_to_top(self) -> None:
         self.song_viewer.verticalScrollBar().setValue(0)
@@ -1561,7 +1619,8 @@ class SongBookPage(QWidget):
         delay = int(self.delay_combo.currentData() or 0)
         if delay > 0:
             self._countdown_remaining = delay
-            self.btn_autoscroll.setText(f"⏳ Start za {delay} s…")
+            self.btn_autoscroll.setText(f"⏳ {delay} s…")
+            self._set_toggle_active(self.btn_autoscroll, True)
             self._countdown_timer.start()
         else:
             self._start_autoscroll_now()
@@ -1572,7 +1631,7 @@ class SongBookPage(QWidget):
             self._countdown_timer.stop()
             self._start_autoscroll_now()
         else:
-            self.btn_autoscroll.setText(f"⏳ Start za {self._countdown_remaining} s…")
+            self.btn_autoscroll.setText(f"⏳ {self._countdown_remaining} s…")
 
     def _start_autoscroll_now(self) -> None:
         bar = self.song_viewer.verticalScrollBar()
@@ -1582,6 +1641,7 @@ class SongBookPage(QWidget):
         self._autoscroll_ramp_elapsed = 0.0
         self._autoscroll_elapsed.restart()
         self.btn_autoscroll.setText("⏸ Pauza")
+        self._set_toggle_active(self.btn_autoscroll, True)
         self._autoscroll_timer.start()
 
     def _stop_autoscroll(self) -> None:
@@ -1589,7 +1649,8 @@ class SongBookPage(QWidget):
         self._autoscroll_timer.stop()
         self._autoscroll_active = False
         self._countdown_remaining = 0
-        self.btn_autoscroll.setText("▶ Autoposun")
+        self.btn_autoscroll.setText("▶ Posuv")
+        self._set_toggle_active(self.btn_autoscroll, False)
 
     def _on_manual_scroll(self) -> None:
         self._chord_popup.hide()
@@ -1647,28 +1708,26 @@ class SongBookPage(QWidget):
         # Preserve vertical scroll position when transposing or resizing font
         saved_scroll = self.song_viewer.verticalScrollBar().value()
 
-        has_source_url = bool(song.source_url and song.source_url.startswith(("http://", "https://")))
-        self.btn_source_url.setVisible(has_source_url)
-        if has_source_url:
-            self.btn_source_url.setToolTip(f"Otevřít zdrojovou stránku ({song.source or song.source_url})")
         self._update_detail_folders_button()
 
         offset = song.transpose_offset
         sign = f"+{offset}" if offset > 0 else str(offset)
-        self.lbl_tr_val.setText(sign)
+
+        # Show actual resulting key directly inside inline segmented stepper (e.g. "Ami" or "Hmi (+2)")
+        if song.key and song.key != "—":
+            transposed_key = transpose_chord(song.key, offset, self._notation)
+            self.lbl_tr_val.setText(f"{transposed_key} ({sign})" if offset != 0 else transposed_key)
+        else:
+            self.lbl_tr_val.setText(sign)
+        self.btn_tr_reset.setVisible(offset != 0)
+
+        self.lbl_font_val.setText(str(self._font_size))
+        self.btn_notation_toggle.setText("H" if self._notation == "cz" else "B")
+        self._set_toggle_active(self.btn_notation_toggle, self._notation == "cz")
+        self._set_toggle_active(self.btn_toggle_chords, self._show_chord_strip)
 
         header_txt = song.title + (f"  —  {song.artist}" if song.artist else "")
         self.detail_title_lbl.setText(header_txt)
-
-        if song.key and song.key != "—":
-            transposed_key = transpose_chord(song.key, offset, self._notation)
-            if offset != 0:
-                self.detail_key_badge.setText(f"Tónina: {song.key} → {transposed_key}")
-            else:
-                self.detail_key_badge.setText(f"Tónina: {transposed_key}")
-            self.detail_key_badge.setVisible(True)
-        else:
-            self.detail_key_badge.setVisible(False)
 
         self._render_chord_strip(song)
 
@@ -1699,8 +1758,8 @@ class SongBookPage(QWidget):
             self.db.update_transpose(self._current_song.id, offset)
         self._render_current_song()
 
-    def _on_notation_changed(self) -> None:
-        self._notation = str(self.notation_combo.currentData() or "cz")
+    def _toggle_notation(self) -> None:
+        self._notation = "intl" if self._notation == "cz" else "cz"
         self._render_current_song()
 
     def _change_font(self, delta: int) -> None:

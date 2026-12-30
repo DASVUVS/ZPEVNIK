@@ -544,21 +544,21 @@ html, body {
   border-color: rgba(245, 158, 11, 0.3);
 }
 
-/* ==================== SONG READER ==================== */
+/* ==================== SONG READER (LINEAR MINIMAL + FLOATING BOTTOM DOCK) ==================== */
 .reader-view {
-  padding-bottom: 56px;
+  padding-bottom: calc(156px + var(--safe-bottom));
   width: 100%;
   max-width: 100%;
   overflow-x: clip;
   touch-action: pan-y;
 }
 
-/* Row 1: Back button vertically centered in left cell, Title / Author / Key centered */
+/* Clean Ghost Navigation Top Bar */
 .reader-topbar {
   display: grid;
-  grid-template-columns: 82px minmax(0, 1fr) 82px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   padding: calc(10px + var(--safe-top)) 0 12px;
   border-bottom: 1px solid var(--border);
 }
@@ -566,14 +566,50 @@ html, body {
 .reader-back-cell {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  height: 100%;
 }
 
-.reader-back-btn {
-  min-height: 44px;
-  padding: 8px 10px;
+.ghost-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
   font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.ghost-btn:hover { background: var(--surface-hover); color: #FFFFFF; }
+.ghost-btn:active { background: var(--surface-active); }
+
+.ghost-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 1.05rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.ghost-icon-btn:hover { background: var(--surface-hover); color: #FFFFFF; }
+.ghost-icon-btn:active { background: var(--surface-active); }
+.ghost-icon-btn.btn-xs { width: 32px; height: 32px; font-size: 1rem; }
+
+.more-dots-btn {
+  font-size: 1.25rem;
+  letter-spacing: 1px;
 }
 
 .reader-title-center {
@@ -583,129 +619,189 @@ html, body {
 
 .reader-title {
   margin: 0;
-  font-size: 1.24rem;
+  font-size: 1.18rem;
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.25;
   color: #FFFFFF;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .reader-author {
-  margin-top: 3px;
-  font-size: 0.92rem;
-  color: var(--text-muted);
-}
-
-.reader-key {
-  margin-top: 5px;
-  display: inline-block;
-  padding: 2px 9px;
-  border-radius: 5px;
-  background: var(--accent-subtle);
-  color: var(--accent);
-  font-size: 0.8rem;
-  font-weight: 600;
-}
-
-.reader-topbar-spacer { width: 82px; }
-
-/* Row 2: Action buttons */
-.reader-action-row {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.reader-action-btn {
-  min-height: 44px;
-  padding: 8px 6px;
+  margin-top: 2px;
   font-size: 0.86rem;
-  white-space: nowrap;
-}
-
-/* Controls Panel (optionally sticky to top while scrolling) */
-.reader-controls {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--border);
-  background: rgba(10, 11, 14, 0.94);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-
-.reader-controls.is-sticky {
-  position: sticky;
-  top: 0;
-  z-index: 24;
-  padding-top: calc(12px + var(--safe-top));
-}
-
-.controls-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.ctrl-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.ctrl-label {
-  font-size: 0.84rem;
-  font-weight: 500;
   color: var(--text-muted);
-  margin-right: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.ctrl-btn {
-  min-width: 42px;
-  min-height: 42px;
-  padding: 6px 11px;
-  font-size: 1rem;
-  font-weight: 600;
+.reader-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
 
-.ctrl-btn-wide {
-  min-height: 42px;
-  padding: 6px 12px;
+/* Popover More Menu */
+.more-menu-wrap { position: relative; }
+.popover-menu {
+  position: absolute;
+  top: 40px;
+  right: 0;
+  z-index: 45;
+  min-width: 210px;
+  background: #14171F;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 5px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+}
+.popover-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
   font-size: 0.88rem;
   font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.popover-item:hover { background: var(--surface-hover); }
+.popover-danger { color: #F87171; }
+.popover-danger:hover { background: var(--danger-subtle); }
+.popover-sep { height: 1px; background: var(--border); margin: 4px 6px; }
+
+/* Playing Controls Dock: Floating Translucent Bottom Bar on Mobile & Tablet */
+.playing-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(14, 16, 22, 0.86);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
 }
 
-.ctrl-pill {
-  min-width: 30px;
-  text-align: center;
-  font-size: 0.95rem;
+.playing-dock.is-floating {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(12px + var(--safe-bottom));
+  z-index: 35;
+  width: calc(100% - 24px);
+  max-width: 680px;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.62);
+}
+
+.dock-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Inline Segmented Stepper (34px height, subtle dark pill, no thick border) */
+.seg-group {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  min-width: 32px;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.seg-btn:hover { background: rgba(255, 255, 255, 0.08); color: #FFFFFF; }
+.seg-btn:active { background: rgba(255, 255, 255, 0.12); }
+
+.seg-val {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  min-width: 28px;
+  padding: 0 6px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text);
+  border-left: 1px solid rgba(255, 255, 255, 0.06);
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+}
+.seg-key {
+  min-width: 44px;
+  padding: 0 10px;
+  color: var(--accent);
   font-weight: 700;
+}
+
+.seg-reset {
+  width: 30px;
+  height: 30px;
+  font-size: 0.95rem;
+  color: var(--text-muted);
+}
+
+/* Clean Ghost Toggle Pills (light up accent ONLY when active) */
+.dock-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.dock-toggle:hover { background: rgba(255, 255, 255, 0.09); color: #FFFFFF; }
+.dock-toggle.is-on {
+  background: var(--accent-subtle);
   color: var(--accent);
 }
 
-/* Auto-scroll row */
-.scroll-row { gap: 10px; }
+.dock-scroll-row {
+  gap: 8px;
+}
 
-.scroll-toggle-btn {
-  min-height: 44px;
-  min-width: 108px;
-  padding: 8px 16px;
-  font-size: 0.95rem;
-  font-weight: 600;
+.dock-scroll-btn {
+  min-width: 88px;
 }
 
 .scroll-slider-wrap {
   flex: 1;
-  min-width: 190px;
+  min-width: 160px;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 6px;
 }
 
 .thick-slider {
@@ -713,7 +809,7 @@ html, body {
   min-width: 60px;
   -webkit-appearance: none;
   appearance: none;
-  height: 10px;
+  height: 8px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.12);
   outline: none;
@@ -722,35 +818,29 @@ html, body {
 .thick-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 26px;
-  height: 26px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   background: var(--accent);
-  border: 3px solid var(--bg);
+  border: 2px solid var(--bg);
   cursor: pointer;
 }
 
 .thick-slider::-moz-range-thumb {
-  width: 26px;
-  height: 26px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   background: var(--accent);
-  border: 3px solid var(--bg);
+  border: 2px solid var(--bg);
   cursor: pointer;
 }
 
-.speed-badge {
-  min-width: 32px;
-  height: 34px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  border: 1px solid var(--border);
+.speed-num {
+  min-width: 22px;
+  text-align: center;
   font-weight: 700;
-  font-size: 0.92rem;
-  color: var(--accent);
+  font-size: 0.86rem;
+  color: var(--text-muted);
 }
 
 /* Drawn Guitar Chord Diagrams Strip */
@@ -759,14 +849,14 @@ html, body {
   gap: 10px;
   overflow-x: auto;
   max-width: 100%;
-  padding: 14px 2px;
+  padding: 12px 2px;
   border-bottom: 1px solid var(--border);
   scrollbar-width: thin;
 }
 
 .chord-diagram-card {
   flex: 0 0 auto;
-  width: 100px;
+  width: 96px;
   background: transparent;
   border: none;
   padding: 0;
@@ -776,7 +866,7 @@ html, body {
 .chord-diagram-card:active { transform: scale(0.95); }
 
 .reader-body {
-  padding: 16px 2px 96px;
+  padding: 16px 2px 32px;
   font-size: 16px;
   line-height: 1.45;
   max-width: 100%;
@@ -1024,8 +1114,8 @@ html, body {
     min-height: 0 !important;
     overflow: visible !important;
   }
-  .top-header, .bottom-nav, .reader-action-row, .reader-controls, .reader-back-cell,
-  .reader-topbar-spacer, .chord-diagrams-strip, .modal, .toast {
+  .top-header, .bottom-nav, .playing-dock, .reader-nav-actions, .reader-back-cell,
+  .chord-diagrams-strip, .modal, .toast {
     display: none !important;
   }
   .reader-topbar {

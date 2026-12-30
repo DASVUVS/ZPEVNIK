@@ -319,16 +319,26 @@
 
     $("reader-title").textContent = song.title;
     $("reader-author").textContent = song.artist || "Neznámý interpret";
-    $("reader-key").textContent = `Tónina: ${effKey}`;
 
-    $("trans-badge").textContent = off > 0 ? `+${off}` : String(off);
-    $("btn-notation-toggle").textContent = settings.notation === "cz" ? "České" : "Mezinárodní";
+    // Inline segmented key stepper: show actual key (e.g. "Ami" or "Hmi (+2)")
+    const sign = off > 0 ? `+${off}` : String(off);
+    if (effKey !== "—") {
+      $("trans-badge").textContent = off !== 0 ? `${effKey} (${sign})` : effKey;
+    } else {
+      $("trans-badge").textContent = sign;
+    }
+    $("btn-trans-reset").classList.toggle("hidden", off === 0);
+
+    $("font-size-badge").textContent = String(settings.fontSize || 16);
+    $("btn-notation-toggle").textContent = settings.notation === "cz" ? "H" : "B";
+    $("btn-notation-toggle").classList.toggle("is-on", settings.notation === "cz");
 
     const chordsBtn = $("btn-chords-toggle");
-    chordsBtn.textContent = hideChords ? "Zobrazit akordy" : "Schovat akordy";
-    chordsBtn.classList.toggle("is-active", hideChords);
+    chordsBtn.textContent = "Akordy";
+    chordsBtn.classList.toggle("is-on", !hideChords);
 
-    $("reader-controls").classList.toggle("is-sticky", settings.stickyControls !== false);
+    $("reader-controls").classList.toggle("is-floating", settings.stickyControls !== false);
+    $("reader-more-menu").classList.add("hidden");
 
     const spd = Math.max(1, Math.min(10, Number(settings.scrollSpeed) || 4));
     $("scroll-speed").value = String(spd);
@@ -466,7 +476,10 @@
       autoScrollFrame = null;
     }
     const btn = $("btn-autoscroll");
-    if (btn) btn.textContent = "▶ Posuv";
+    if (btn) {
+      btn.textContent = "▶ Posuv";
+      btn.classList.remove("is-on");
+    }
   }
 
   function startAutoScroll() {
@@ -474,7 +487,9 @@
     autoScrollLastTs = performance.now();
     autoScrollAccum = 0;
     autoScrollLastY = window.scrollY;
-    $("btn-autoscroll").textContent = "⏸ Pauza";
+    const btn = $("btn-autoscroll");
+    btn.textContent = "⏸ Pauza";
+    btn.classList.add("is-on");
 
     const step = (ts) => {
       if (!autoScrollRunning) return;
@@ -839,7 +854,25 @@
   $("btn-reader-edit").addEventListener("click", () => openEditor(getCurrentSong()));
   $("btn-reader-folders").addEventListener("click", () => openFoldersModal("single"));
   $("btn-reader-print").addEventListener("click", printSinglePageA4);
+
+  $("btn-reader-more").addEventListener("click", (e) => {
+    e.stopPropagation();
+    $("reader-more-menu").classList.toggle("hidden");
+  });
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".more-menu-wrap")) {
+      $("reader-more-menu").classList.add("hidden");
+    }
+  });
+  $("btn-reader-copy").addEventListener("click", () => {
+    $("reader-more-menu").classList.add("hidden");
+    const song = getCurrentSong();
+    if (!song) return;
+    const text = `${song.title}${song.artist ? " - " + song.artist : ""}\n\n${song.content}`;
+    navigator.clipboard?.writeText(text).then(() => showToast("Text s akordy zkopírován.")).catch(() => {});
+  });
   $("btn-reader-delete").addEventListener("click", () => {
+    $("reader-more-menu").classList.add("hidden");
     const song = getCurrentSong();
     if (!song) return;
     if (!confirm(`Opravdu smazat písničku „${song.title}“?`)) return;
@@ -861,6 +894,14 @@
     const song = getCurrentSong();
     if (!song) return;
     song.transpose_offset = Math.min(12, (Number(song.transpose_offset) || 0) + 1);
+    Storage.saveState(state);
+    renderReaderContent();
+  });
+
+  $("btn-trans-reset").addEventListener("click", () => {
+    const song = getCurrentSong();
+    if (!song) return;
+    song.transpose_offset = 0;
     Storage.saveState(state);
     renderReaderContent();
   });
@@ -954,7 +995,7 @@
   $("setting-sticky-controls").addEventListener("change", (e) => {
     settings.stickyControls = e.target.checked;
     Storage.saveSettings(settings);
-    $("reader-controls").classList.toggle("is-sticky", settings.stickyControls);
+    $("reader-controls").classList.toggle("is-floating", settings.stickyControls);
   });
   $("setting-wakelock").addEventListener("change", (e) => {
     settings.wakeLock = e.target.checked;
