@@ -74,9 +74,13 @@ class SettingsPage(QWidget):
         out_row.addWidget(btn_open_out)
         out_layout.addLayout(out_row)
 
-        self.auto_open_check = QCheckBox("Po dokončení automaticky otevřít složku se souborem")
+        self.auto_open_check = QCheckBox("Po dokončení exportu automaticky otevřít složku se souborem")
         self.auto_open_check.setChecked(self.config.open_folder_after_done)
         out_layout.addWidget(self.auto_open_check)
+
+        self.auto_open_song_check = QCheckBox("Po stažení písničky z online vyhledávání ji rovnou otevřít (jinak zůstat ve vyhledávání)")
+        self.auto_open_song_check.setChecked(self.config.open_song_after_download)
+        out_layout.addWidget(self.auto_open_song_check)
         root.addWidget(out_card)
 
         # --- Updates card ---
@@ -158,6 +162,7 @@ class SettingsPage(QWidget):
         if out_dir:
             self.config.output_dir = out_dir
         self.config.open_folder_after_done = self.auto_open_check.isChecked()
+        self.config.open_song_after_download = self.auto_open_song_check.isChecked()
         self.config.auto_check_updates = self.auto_update_check.isChecked()
         self.config.github_token = self.token_input.text().strip()
         self.config.save()

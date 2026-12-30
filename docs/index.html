@@ -16,14 +16,11 @@
 </head>
 <body>
   <div id="app" class="app-shell">
-    <!-- Top Header (Browse / Sync / Settings) -->
+    <!-- Top Header (Bigger logo + Zpěvník title, clean without online/offline subtitle) -->
     <header id="main-header" class="top-header">
       <div class="brand-wrap">
-        <img src="icons/icon-192.png" alt="Zpěvník" class="brand-logo" width="32" height="32">
-        <div>
-          <h1 class="brand-title">Zpěvník</h1>
-          <div id="offline-indicator" class="brand-sub">Offline připraveno</div>
-        </div>
+        <img src="icons/icon-192.png" alt="Zpěvník" class="brand-logo" width="42" height="42">
+        <h1 class="brand-title">Zpěvník</h1>
       </div>
       <div class="header-actions">
         <button id="btn-add-song" type="button" class="btn btn-primary">＋ Přidat</button>
@@ -36,6 +33,21 @@
       <section id="view-library" class="view active" aria-label="Knihovna písniček">
         <div class="search-row">
           <input id="search-input" type="search" class="input" placeholder="🔍 Hledat písničku nebo interpreta…" autocomplete="off">
+          <button id="btn-filter" type="button" class="btn btn-subtle btn-icon-lg" title="Filtrovat a seřadit" aria-label="Filtrovat a seřadit">
+            <span>🎛️</span>
+            <span id="filter-active-dot" class="filter-dot hidden"></span>
+          </button>
+          <button id="btn-select-mode" type="button" class="btn btn-subtle">Vybrat</button>
+        </div>
+
+        <!-- Bulk selection bar (like iPhone Photos gallery) -->
+        <div id="bulk-bar" class="bulk-bar hidden">
+          <span id="bulk-count" class="bulk-count">Vybráno: 0</span>
+          <div class="bulk-actions">
+            <button id="btn-bulk-folder" type="button" class="btn btn-primary btn-sm" disabled>📁 Do složky</button>
+            <button id="btn-bulk-delete" type="button" class="btn btn-danger btn-sm" disabled>🗑️ Smazat</button>
+            <button id="btn-bulk-cancel" type="button" class="btn btn-subtle btn-sm">Zrušit</button>
+          </div>
         </div>
 
         <div class="folder-bar">
@@ -126,7 +138,7 @@
       <section id="view-settings" class="view" aria-label="Nastavení">
         <div class="section-head">
           <h2>Nastavení</h2>
-          <p class="muted">Přizpůsobení zobrazení a instalace na plochu mobilu / tabletu.</p>
+          <p class="muted">Přizpůsobení zobrazení, offline stav a instalace na plochu mobilu / tabletu.</p>
         </div>
 
         <div class="card">
@@ -134,11 +146,11 @@
           <div class="setting-row">
             <div>
               <div class="setting-name">Výchozí značení akordů</div>
-              <div class="muted small">České (H, Ami) nebo mezinárodní (B, Am)</div>
+              <div class="muted small">České (H, Ami) nebo Mezinárodní (B, Am)</div>
             </div>
             <select id="setting-notation" class="select select-compact">
-              <option value="cz">České (CZ)</option>
-              <option value="intl">Mezinárodní (INTL)</option>
+              <option value="cz">České</option>
+              <option value="intl">Mezinárodní</option>
             </select>
           </div>
 
@@ -163,7 +175,8 @@
         </div>
 
         <div class="card">
-          <div class="card-title">📱 Instalace jako offline aplikace</div>
+          <div class="card-title">📱 Offline režim & instalace</div>
+          <div id="settings-offline-status" class="status-pill">✅ Offline režim připraven (Ready)</div>
           <button id="btn-pwa-install" type="button" class="btn btn-primary btn-full hidden">⬇️ Nainstalovat Zpěvník na plochu</button>
           <div class="install-guide">
             <p><strong>Android (Chrome / Edge):</strong> Otevřete menu prohlížeče (⋮) → <em>Přidat na plochu</em> / <em>Nainstalovat aplikaci</em>.</p>
@@ -175,39 +188,60 @@
 
       <!-- ==================== FULLSCREEN SONG READER ==================== -->
       <section id="view-reader" class="view reader-view" aria-label="Čtečka písničky">
+        <!-- Row 1: Back button on left, centered Title / Author / Key -->
         <div class="reader-topbar">
-          <button id="btn-reader-back" type="button" class="btn btn-subtle btn-sm">← Zpět</button>
-          <div class="reader-title-wrap">
+          <button id="btn-reader-back" type="button" class="btn btn-subtle reader-back-btn">← Zpět</button>
+          <div class="reader-title-center">
             <h2 id="reader-title" class="reader-title"></h2>
-            <div id="reader-meta" class="reader-meta"></div>
+            <div id="reader-author" class="reader-author"></div>
+            <div id="reader-key" class="reader-key"></div>
           </div>
-          <div class="reader-top-actions">
-            <button id="btn-reader-folders" type="button" class="btn btn-subtle btn-icon" title="Složky">📁</button>
-            <button id="btn-reader-edit" type="button" class="btn btn-subtle btn-icon" title="Upravit">✏️</button>
-            <button id="btn-reader-print" type="button" class="btn btn-subtle btn-icon" title="Tisk / PDF">🖨️</button>
-            <button id="btn-reader-delete" type="button" class="btn btn-danger btn-icon" title="Smazat">🗑️</button>
-          </div>
+          <div class="reader-topbar-spacer" aria-hidden="true"></div>
         </div>
 
+        <!-- Row 2: Action buttons (bigger, generous spacing) -->
+        <div class="reader-action-row">
+          <button id="btn-reader-folders" type="button" class="btn btn-subtle reader-action-btn">📁 Složky</button>
+          <button id="btn-reader-edit" type="button" class="btn btn-subtle reader-action-btn">✏️ Upravit</button>
+          <button id="btn-reader-print" type="button" class="btn btn-subtle reader-action-btn">🖨️ Tisk</button>
+          <button id="btn-reader-delete" type="button" class="btn btn-danger reader-action-btn">🗑️ Smazat</button>
+        </div>
+
+        <!-- Controls Panel: spacious 2-row layout -->
         <div class="reader-controls">
-          <div class="ctrl-group">
-            <button id="btn-trans-down" type="button" class="btn btn-subtle btn-sm">−</button>
-            <span id="trans-badge" class="ctrl-pill">0</span>
-            <button id="btn-trans-up" type="button" class="btn btn-subtle btn-sm">+</button>
+          <!-- Controls Row A: Transpozice, České/Mezinárodní, Font size -->
+          <div class="controls-row">
+            <div class="ctrl-group">
+              <span class="ctrl-label">Transpozice</span>
+              <button id="btn-trans-down" type="button" class="btn btn-subtle ctrl-btn">−</button>
+              <span id="trans-badge" class="ctrl-pill">0</span>
+              <button id="btn-trans-up" type="button" class="btn btn-subtle ctrl-btn">+</button>
+            </div>
+
+            <button id="btn-notation-toggle" type="button" class="btn btn-subtle ctrl-btn-wide">České</button>
+
+            <div class="ctrl-group">
+              <button id="btn-font-down" type="button" class="btn btn-subtle ctrl-btn">A−</button>
+              <button id="btn-font-up" type="button" class="btn btn-subtle ctrl-btn">A+</button>
+            </div>
           </div>
-          <button id="btn-notation-toggle" type="button" class="btn btn-subtle btn-sm">CZ</button>
-          <div class="ctrl-group">
-            <button id="btn-font-down" type="button" class="btn btn-subtle btn-sm">A−</button>
-            <button id="btn-font-up" type="button" class="btn btn-subtle btn-sm">A+</button>
-          </div>
-          <div class="ctrl-group scroll-ctrl">
-            <button id="btn-autoscroll" type="button" class="btn btn-subtle btn-sm">▶ Posuv</button>
-            <input id="scroll-speed" type="range" min="10" max="90" value="28" aria-label="Rychlost posuvu">
+
+          <!-- Controls Row B: Auto-Scroll (bigger button, −/+, thick slider, numeric speed) -->
+          <div class="controls-row scroll-row">
+            <button id="btn-autoscroll" type="button" class="btn btn-primary scroll-toggle-btn">▶ Posuv</button>
+            <div class="scroll-slider-wrap">
+              <button id="btn-speed-down" type="button" class="btn btn-subtle ctrl-btn" aria-label="Zpomalit posuv">−</button>
+              <input id="scroll-speed" type="range" min="1" max="10" step="1" value="4" class="thick-slider" aria-label="Rychlost posuvu">
+              <button id="btn-speed-up" type="button" class="btn btn-subtle ctrl-btn" aria-label="Zrychlit posuv">+</button>
+              <span id="scroll-speed-val" class="speed-badge">4</span>
+            </div>
           </div>
         </div>
 
-        <div id="reader-chord-strip" class="chord-strip"></div>
+        <!-- Drawn Guitar Chord Diagrams Strip (always visible like Desktop!) -->
+        <div id="reader-chord-diagrams" class="chord-diagrams-strip"></div>
 
+        <!-- Lyrics + Chords -->
         <article id="reader-body" class="reader-body"></article>
       </section>
     </main>
@@ -227,6 +261,40 @@
         <span class="nav-lbl">Nastavení</span>
       </button>
     </nav>
+  </div>
+
+  <!-- ==================== MODAL: FILTER & SORT ==================== -->
+  <div id="modal-filter" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="filter-heading">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3 id="filter-heading">🎛️ Filtrovat a seřadit</h3>
+        <button id="btn-filter-close" type="button" class="btn btn-subtle btn-sm">✕</button>
+      </div>
+      <div class="modal-body filter-form">
+        <div>
+          <label for="filter-key" class="field-label">Tónina</label>
+          <select id="filter-key" class="select"></select>
+        </div>
+        <div>
+          <label for="filter-source" class="field-label">Zdroj</label>
+          <select id="filter-source" class="select"></select>
+        </div>
+        <div>
+          <label for="filter-sort" class="field-label">Seřadit podle</label>
+          <select id="filter-sort" class="select">
+            <option value="newest">Od nejnovějšího</option>
+            <option value="title">Názvu (A–Z)</option>
+            <option value="artist">Interpreta (A–Z)</option>
+            <option value="key">Tóniny (A–Z)</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-filter-reset" type="button" class="btn btn-subtle">Resetovat</button>
+        <button id="btn-filter-apply" type="button" class="btn btn-primary">Použít</button>
+      </div>
+    </div>
   </div>
 
   <!-- ==================== MODAL: ADD / EDIT SONG ==================== -->
@@ -270,7 +338,7 @@
     <div class="modal-backdrop"></div>
     <div class="modal-card modal-sm">
       <div class="modal-header">
-        <h3>Zařadit do složek</h3>
+        <h3 id="folders-modal-title">Zařadit do složek</h3>
         <button id="btn-folders-close" type="button" class="btn btn-subtle btn-sm">✕</button>
       </div>
       <div id="folders-checklist" class="modal-body checklist"></div>

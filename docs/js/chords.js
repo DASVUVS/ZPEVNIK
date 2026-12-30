@@ -25,10 +25,13 @@ const NOTE_TO_SEMITONE_CZ = {
 
 const ROOT_PAT = "(?:Cis|Dis|Fis|Gis|Ais|Des|Ges|Ces|Es|As|[A-H](?:#|b)?)";
 const QUALITY_PAT =
-  "(?:maj|min|mi|m|dim|aug|sus|add|M)?" +
+  "(?:maj|min|mi|m|dim|aug|sus|add|M|°|ø)?" +
   "(?:2|4|5|6|7|9|11|13)?" +
-  "(?:(?:maj|min|mi|m|dim|aug|sus|add)(?:2|4|5|6|7|9|11|13)?)?" +
-  "(?:(?:#|b|\\+|-)(?:5|9|11|13))*";
+  "(?:(?:maj|min|mi|m|dim|aug|sus|add|°|ø)(?:2|4|5|6|7|9|11|13)?)?" +
+  "(?:(?:#|b|\\+|-)(?:5|7|9|11|13)?)?" +
+  "(?:(?:#|b|\\+|-)(?:5|7|9|11|13))*" +
+  "(?:/(?:4|5[+-b#]?|6|7[+-]?|9[+-b#]?|11[#+-]?|13[b+-]?))?" +
+  "(?:\\((?:add|sus|maj|min|b|#|\\+|-)?[0-9]{1,2}[+-]?\\))?";
 const BASS_PAT = `(?:/${ROOT_PAT})?`;
 
 const CHORD_TOKEN_RE = new RegExp(`^(${ROOT_PAT})(${QUALITY_PAT})(${BASS_PAT})$`);
@@ -39,6 +42,8 @@ const SECTION_KEYWORDS = new Set([
   "refrén", "refren", "ref", "r", "sloka", "mezihra", "dohra", "předehra", "predehra",
   "coda", "instrumental", "ending", "hook", "tag",
 ]);
+
+const CHORD_LINE_FILLER_RE = /^(?:[|/\\\-–—.,:;*]+|\(?[x×]?\d+[x×]?\)?|N\.?C\.?)$/i;
 
 function escapeHtml(str) {
   return String(str)
@@ -59,8 +64,8 @@ function isSectionMarker(token) {
 }
 
 function isValidChord(token) {
-  const cleaned = String(token || "").trim().replace(/^[.,;:|()]+|[.,;:|()]+$/g, "");
-  if (!cleaned || cleaned.length > 14) return false;
+  const cleaned = String(token || "").trim().replace(/^[.,;:|()*]+|[.,;:|()*]+$/g, "");
+  if (!cleaned || cleaned.length > 16) return false;
   if (SECTION_KEYWORDS.has(cleaned.toLowerCase())) return false;
   const m = CHORD_TOKEN_RE.exec(cleaned);
   if (!m) return false;
@@ -132,7 +137,8 @@ function isChordLine(line) {
   }
   const tokens = stripped
     .split(/\s+/)
-    .map((t) => t.replace(/^[.,;:|()]+|[.,;:|()]+$/g, ""))
+    .filter((t) => t && !CHORD_LINE_FILLER_RE.test(t))
+    .map((t) => t.replace(/^[.,;:|()*]+|[.,;:|()*]+$/g, ""))
     .filter(Boolean);
   if (!tokens.length) return false;
   if (tokens.length === 1 && (tokens[0] === "A" || tokens[0] === "I")) return false;

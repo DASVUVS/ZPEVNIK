@@ -17,10 +17,28 @@
 
   let state = Storage.loadState();
   let settings = Storage.loadSettings();
+  // Normalize scrollSpeed to 1..10 scale if migrated from older px/s value
+  if (!settings.scrollSpeed || settings.scrollSpeed > 10) {
+    settings.scrollSpeed = 4;
+    Storage.saveSettings(settings);
+  }
+
   let activeTab = "library";
-  let activeFolder = null; // null = all songs, string = folder name
+  let activeFolder = null;
   let currentSongId = null;
   let editingSongId = null;
+
+  // Library Filter & Sort state
+  let filterKey = "all";
+  let filterSource = "all";
+  let sortMode = "newest"; // "newest" | "title" | "artist" | "key"
+
+  // Bulk multi-select state (like iPhone Photos gallery)
+  let selectMode = false;
+  let selectedSongIds = new Set();
+  let foldersModalMode = "single"; // "single" | "bulk"
+
+  // Auto-scroll & Wake Lock
   let autoScrollRunning = false;
   let autoScrollFrame = null;
   let autoScrollLastTs = 0;
@@ -44,18 +62,19 @@
     $("btn-pwa-install").classList.remove("hidden");
   });
 
-  function updateOnlineBadge() {
-    const el = $("offline-indicator");
+  function updateOfflineStatusInSettings() {
+    const el = $("settings-offline-status");
+    if (!el) return;
     if (navigator.onLine) {
-      el.textContent = "Online • Offline připraveno";
+      el.textContent = "✅ Online • Offline režim připraven (Ready)";
       el.classList.remove("is-offline");
     } else {
-      el.textContent = "Offline režim (vše funguje)";
+      el.textContent = "✈️ Offline režim aktivní (vše funguje bez internetu)";
       el.classList.add("is-offline");
     }
   }
-  window.addEventListener("online", updateOnlineBadge);
-  window.addEventListener("offline", updateOnlineBadge);
+  window.addEventListener("online", updateOfflineStatusInSettings);
+  window.addEventListener("offline", updateOfflineStatusInSettings);
 
   // ==================== TOAST ====================
   function showToast(msg) {
@@ -104,7 +123,52 @@
     if (tab === "settings") renderSettings();
   }
 
-  // ==================== LIBRARY VIEW ====================
+  // ==================== LIBRARY VIEW, FILTERS & MULTI-SELECT ====================
+  function updateFilterDot() {
+    const isFiltered = filterKey !== "all" || filterSource !== "all" || sortMode !== "newest";
+    $("filter-active-dot").classList.toggle("hidden", !isFiltered);
+  }
+
+  function openFilterModal() {
+    const keys = [...new Set(state.songs.map((s) => s.key).filter((k) => k && k !== "—"))].sort((a, b) =>
+      a.localeCompare(b, "cs")
+    );
+    const sources = [...new Set(state.songs.map((s) => s.source).filter(Boolean))].sort((a, b) =>
+      a.localeCompare(b, "cs")
+    );
+
+    const keySel = $("filter-key");
+    keySel.innerHTML =
+      `<option value="all">Všechny tóniny</option>` +
+      keys.map((k) => `<option value="${escapeHtml(k)}">${escapeHtml(k)}</option>`).join("");
+    keySel.value = keys.includes(filterKey) ? filterKey : "all";
+
+    const srcSel = $("filter-source");
+    srcSel.innerHTML =
+      `<option value="all">Všechny zdroje</option>` +
+      sources.map((src) => `<option value="${escapeHtml(src)}">${escapeHtml(src)}</option>`).join("");
+    srcSel.value = sources.includes(filterSource) ? filterSource : "all";
+
+    $("filter-sort").value = sortMode;
+    $("modal-filter").classList.remove("hidden");
+  }
+
+  function toggleSelectMode(forceValue = null) {
+    selectMode = forceValue !== null ? forceValue : !selectMode;
+    if (!selectMode) selectedSongIds.clear();
+    $("btn-select-mode").textContent = selectMode ? "Hotovo" : "Vybrat";
+    $("bulk-bar").classList.toggle("hidden", !selectMode);
+    updateBulkBar();
+    renderLibrary();
+  }
+
+  function updateBulkBar() {
+    const cnt = selectedSongIds.size;
+    $("bulk-count").textContent = `Vybráno: ${cnt}`;
+    $("btn-bulk-folder").disabled = cnt === 0;
+    $("btn-bulk-delete").disabled = cnt === 0;
+  }
+
   function renderFolders() {
     const wrap = $("folder-pills");
     const counts = new Map();
@@ -142,18 +206,35 @@
 
   function renderLibrary() {
     renderFolders();
+    updateFilterDot();
     const query = ($("search-input").value || "").trim().toLowerCase();
     const listEl = $("song-list");
     const emptyEl = $("empty-state");
 
-    const filtered = state.songs.filter((s) => {
+    let filtered = state.songs.filter((s) => {
       if (activeFolder && !(s.folders || []).includes(activeFolder)) return false;
+      if (filterKey !== "all" && (s.key || "—") !== filterKey) return false;
+      if (filterSource !== "all" && (s.source || "") !== filterSource) return false;
       if (query) {
         const hay = `${s.title} ${s.artist} ${s.key}`.toLowerCase();
         if (!hay.includes(query)) return false;
       }
       return true;
     });
+
+    if (sortMode === "title") {
+      filtered = [...filtered].sort((a, b) => (a.title || "").localeCompare(b.title || "", "cs"));
+    } else if (sortMode === "artist") {
+      filtered = [...filtered].sort((a, b) =>
+        (a.artist || "zzz").localeCompare(b.artist || "zzz", "cs") ||
+        (a.title || "").localeCompare(b.title || "", "cs")
+      );
+    } else if (sortMode === "key") {
+      filtered = [...filtered].sort((a, b) =>
+        (a.key || "zzz").localeCompare(b.key || "zzz", "cs") ||
+        (a.title || "").localeCompare(b.title || "", "cs")
+      );
+    }
 
     if (!filtered.length) {
       listEl.innerHTML = "";
@@ -169,8 +250,13 @@
           ? transposeChord(s.key, off, settings.notation)
           : "—";
         const transTag = off !== 0 ? `<span class="muted small">${off > 0 ? "+" : ""}${off}</span>` : "";
+        const isSelected = selectMode && selectedSongIds.has(s.id);
+        const checkboxHtml = selectMode
+          ? `<span class="song-select-box">${isSelected ? "✓" : ""}</span>`
+          : "";
         return `
-          <button type="button" class="song-card" data-song-id="${escapeHtml(s.id)}">
+          <button type="button" class="song-card ${isSelected ? "selected" : ""}" data-song-id="${escapeHtml(s.id)}">
+            ${checkboxHtml}
             <div class="song-card-main">
               <div class="song-card-title">${escapeHtml(s.title)}</div>
               <div class="song-card-artist">${escapeHtml(s.artist || "Neznámý interpret")}</div>
@@ -185,7 +271,17 @@
       .join("");
 
     listEl.querySelectorAll(".song-card").forEach((card) => {
-      card.addEventListener("click", () => openSongReader(card.dataset.songId));
+      card.addEventListener("click", () => {
+        const sid = card.dataset.songId;
+        if (selectMode) {
+          if (selectedSongIds.has(sid)) selectedSongIds.delete(sid);
+          else selectedSongIds.add(sid);
+          updateBulkBar();
+          renderLibrary();
+        } else {
+          openSongReader(sid);
+        }
+      });
     });
   }
 
@@ -220,17 +316,28 @@
       : "—";
 
     $("reader-title").textContent = song.title;
-    $("reader-meta").textContent = `${song.artist || "Neznámý interpret"}  •  Tónina: ${effKey}`;
-    $("trans-badge").textContent = off > 0 ? `+${off}` : String(off);
-    $("btn-notation-toggle").textContent = settings.notation === "cz" ? "CZ" : "INTL";
-    $("scroll-speed").value = String(settings.scrollSpeed || 28);
+    $("reader-author").textContent = song.artist || "Neznámý interpret";
+    $("reader-key").textContent = `Tónina: ${effKey}`;
 
+    $("trans-badge").textContent = off > 0 ? `+${off}` : String(off);
+    $("btn-notation-toggle").textContent = settings.notation === "cz" ? "České" : "Mezinárodní";
+
+    const spd = Math.max(1, Math.min(10, Number(settings.scrollSpeed) || 4));
+    $("scroll-speed").value = String(spd);
+    $("scroll-speed-val").textContent = String(spd);
+
+    // Drawn SVG Guitar Chord Diagrams Strip (like Desktop!)
     const uniqueChords = extractUniqueChords(song.content, off, settings.notation);
-    const strip = $("reader-chord-strip");
-    strip.innerHTML = uniqueChords
-      .map((ch) => `<button type="button" class="chord-chip" data-chord="${escapeHtml(ch)}">${escapeHtml(ch)}</button>`)
+    const diagStrip = $("reader-chord-diagrams");
+    diagStrip.innerHTML = uniqueChords
+      .map(
+        (ch) =>
+          `<button type="button" class="chord-diagram-card" data-chord="${escapeHtml(ch)}" title="Zvětšit diagram ${escapeHtml(ch)}">` +
+          renderChordDiagramSvg(ch, settings.notation) +
+          `</button>`
+      )
       .join("");
-    strip.classList.toggle("hidden", uniqueChords.length === 0);
+    diagStrip.classList.toggle("hidden", uniqueChords.length === 0);
 
     const body = $("reader-body");
     body.style.fontSize = `${settings.fontSize}px`;
@@ -242,7 +349,73 @@
     $("modal-chord").classList.remove("hidden");
   }
 
+  // ==================== TOUCH SWIPE-BACK GESTURE IN READER ====================
+  let touchStartX = 0;
+  let touchStartY = 0;
+  let touchStartedOnScrollable = false;
+
+  const readerEl = $("view-reader");
+  readerEl.addEventListener(
+    "touchstart",
+    (e) => {
+      if (e.touches.length !== 1) return;
+      const target = e.target;
+      // Don't hijack horizontal scrolling inside chord diagrams or slider dragging
+      touchStartedOnScrollable = Boolean(
+        target.closest(".chord-diagrams-strip") || target.closest("input[type='range']")
+      );
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+    },
+    { passive: true }
+  );
+
+  readerEl.addEventListener(
+    "touchend",
+    (e) => {
+      if (touchStartedOnScrollable || e.changedTouches.length !== 1) return;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      const dy = e.changedTouches[0].clientY - touchStartY;
+      // Clean rightward swipe with minimal vertical drift -> go back to library
+      if (dx > 75 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+        switchTab("library");
+      }
+    },
+    { passive: true }
+  );
+
+  // ==================== 1-PAGE A4 PRINT HELPER ====================
+  function printSinglePageA4() {
+    const song = getCurrentSong();
+    if (!song) return;
+    const lines = String(song.content || "").split("\n").length;
+    const body = $("reader-body");
+    // Dynamically choose 1 or 2 columns and font size so the song fits on 1 A4 page
+    let cols = lines > 30 ? 2 : 1;
+    let pt = 9.5;
+    if (lines > 95) pt = 6.8;
+    else if (lines > 75) pt = 7.5;
+    else if (lines > 55) pt = 8.2;
+    else if (lines > 38) pt = 8.8;
+    body.style.setProperty("--print-cols", String(cols));
+    body.style.setProperty("--print-font", `${pt}pt`);
+    window.print();
+  }
+
   // ==================== AUTO-SCROLL ====================
+  function speedToPxPerSec(level) {
+    // 1..10 -> smooth 10..82 px/s
+    return 10 + (Math.max(1, Math.min(10, level)) - 1) * 8;
+  }
+
+  function setScrollSpeed(nextLevel) {
+    const clamped = Math.max(1, Math.min(10, Number(nextLevel) || 4));
+    settings.scrollSpeed = clamped;
+    Storage.saveSettings(settings);
+    $("scroll-speed").value = String(clamped);
+    $("scroll-speed-val").textContent = String(clamped);
+  }
+
   function stopAutoScroll() {
     autoScrollRunning = false;
     if (autoScrollFrame !== null) {
@@ -263,7 +436,7 @@
       if (!autoScrollRunning) return;
       const dt = Math.min(0.1, (ts - autoScrollLastTs) / 1000);
       autoScrollLastTs = ts;
-      const pxPerSec = Number($("scroll-speed").value) || 28;
+      const pxPerSec = speedToPxPerSec(Number($("scroll-speed").value) || 4);
       autoScrollAccum += pxPerSec * dt;
       if (autoScrollAccum >= 1) {
         const move = Math.floor(autoScrollAccum);
@@ -335,15 +508,20 @@
     }
   }
 
-  // ==================== FOLDERS MODAL ====================
-  function openFoldersModal() {
-    const song = getCurrentSong();
-    if (!song) return;
+  // ==================== FOLDERS MODAL (SINGLE & BULK) ====================
+  function openFoldersModal(mode = "single") {
+    foldersModalMode = mode;
     const list = $("folders-checklist");
+    if (mode === "bulk") {
+      $("folders-modal-title").textContent = `Přidat ${selectedSongIds.size} vybraných do složek`;
+    } else {
+      $("folders-modal-title").textContent = "Zařadit do složek";
+    }
+
     if (!state.folders.length) {
       list.innerHTML = `<p class="muted small">Zatím nemáte žádné složky. Vytvořte si je na hlavní stránce tlačítkem „＋ Složka“.</p>`;
     } else {
-      const current = new Set(song.folders || []);
+      const current = mode === "single" && getCurrentSong() ? new Set(getCurrentSong().folders || []) : new Set();
       list.innerHTML = state.folders
         .map((f) => {
           const checked = current.has(f.name) ? "checked" : "";
@@ -360,15 +538,32 @@
   }
 
   function saveFoldersModal() {
-    const song = getCurrentSong();
-    if (!song) return;
     const checked = [...$("folders-checklist").querySelectorAll("input[type=checkbox]:checked")].map(
       (cb) => cb.value
     );
-    song.folders = checked;
-    Storage.saveState(state);
-    $("modal-folders").classList.add("hidden");
-    showToast("Složky aktualizovány.");
+    if (foldersModalMode === "bulk") {
+      if (!checked.length) {
+        $("modal-folders").classList.add("hidden");
+        return;
+      }
+      for (const s of state.songs) {
+        if (selectedSongIds.has(s.id)) {
+          const merged = new Set([...(s.folders || []), ...checked]);
+          s.folders = [...merged];
+        }
+      }
+      Storage.saveState(state);
+      $("modal-folders").classList.add("hidden");
+      showToast(`Přidáno ${selectedSongIds.size} písniček do vybraných složek.`);
+      toggleSelectMode(false);
+    } else {
+      const song = getCurrentSong();
+      if (!song) return;
+      song.folders = checked;
+      Storage.saveState(state);
+      $("modal-folders").classList.add("hidden");
+      showToast("Složky aktualizovány.");
+    }
   }
 
   // ==================== SYNC (6-DIGIT CODE + JSON) ====================
@@ -490,6 +685,7 @@
 
   // ==================== SETTINGS VIEW ====================
   function renderSettings() {
+    updateOfflineStatusInSettings();
     $("setting-notation").value = settings.notation;
     $("setting-fontsize-val").textContent = String(settings.fontSize);
     $("setting-wakelock").checked = Boolean(settings.wakeLock);
@@ -507,6 +703,42 @@
   $("btn-add-song").addEventListener("click", () => openEditor(null));
   $("btn-empty-add").addEventListener("click", () => openEditor(null));
   $("btn-empty-sync").addEventListener("click", () => switchTab("sync"));
+
+  // Filter & Sort modal
+  $("btn-filter").addEventListener("click", openFilterModal);
+  $("btn-filter-close").addEventListener("click", () => $("modal-filter").classList.add("hidden"));
+  $("modal-filter").querySelector(".modal-backdrop").addEventListener("click", () => $("modal-filter").classList.add("hidden"));
+  $("btn-filter-reset").addEventListener("click", () => {
+    filterKey = "all";
+    filterSource = "all";
+    sortMode = "newest";
+    $("modal-filter").classList.add("hidden");
+    renderLibrary();
+  });
+  $("btn-filter-apply").addEventListener("click", () => {
+    filterKey = $("filter-key").value;
+    filterSource = $("filter-source").value;
+    sortMode = $("filter-sort").value;
+    $("modal-filter").classList.add("hidden");
+    renderLibrary();
+  });
+
+  // Multi-select ("Vybrat") events
+  $("btn-select-mode").addEventListener("click", () => toggleSelectMode());
+  $("btn-bulk-cancel").addEventListener("click", () => toggleSelectMode(false));
+  $("btn-bulk-folder").addEventListener("click", () => {
+    if (!selectedSongIds.size) return;
+    openFoldersModal("bulk");
+  });
+  $("btn-bulk-delete").addEventListener("click", () => {
+    const cnt = selectedSongIds.size;
+    if (!cnt) return;
+    if (!confirm(`Opravdu chcete trvale smazat ${cnt} vybraných písniček?`)) return;
+    state.songs = state.songs.filter((s) => !selectedSongIds.has(s.id));
+    Storage.saveState(state);
+    showToast(`Smazáno ${cnt} písniček.`);
+    toggleSelectMode(false);
+  });
 
   $("btn-new-folder").addEventListener("click", () => {
     const name = prompt("Název nové složky:");
@@ -559,8 +791,8 @@
   // Reader events
   $("btn-reader-back").addEventListener("click", () => switchTab("library"));
   $("btn-reader-edit").addEventListener("click", () => openEditor(getCurrentSong()));
-  $("btn-reader-folders").addEventListener("click", openFoldersModal);
-  $("btn-reader-print").addEventListener("click", () => window.print());
+  $("btn-reader-folders").addEventListener("click", () => openFoldersModal("single"));
+  $("btn-reader-print").addEventListener("click", printSinglePageA4);
   $("btn-reader-delete").addEventListener("click", () => {
     const song = getCurrentSong();
     if (!song) return;
@@ -610,18 +842,17 @@
     else startAutoScroll();
   });
 
-  $("scroll-speed").addEventListener("input", (e) => {
-    settings.scrollSpeed = Number(e.target.value) || 28;
-    Storage.saveSettings(settings);
-  });
+  $("scroll-speed").addEventListener("input", (e) => setScrollSpeed(e.target.value));
+  $("btn-speed-down").addEventListener("click", () => setScrollSpeed((Number(settings.scrollSpeed) || 4) - 1));
+  $("btn-speed-up").addEventListener("click", () => setScrollSpeed((Number(settings.scrollSpeed) || 4) + 1));
 
-  // Tap any chord in lyrics or chord strip -> show guitar diagram
+  // Tap any chord in lyrics or chord diagram strip -> show enlarged guitar diagram
   const handleChordClick = (e) => {
     const btn = e.target.closest("[data-chord]");
     if (btn) openChordModal(btn.dataset.chord);
   };
   $("reader-body").addEventListener("click", handleChordClick);
-  $("reader-chord-strip").addEventListener("click", handleChordClick);
+  $("reader-chord-diagrams").addEventListener("click", handleChordClick);
 
   // Modals
   $("btn-editor-close").addEventListener("click", () => $("modal-editor").classList.add("hidden"));
@@ -635,6 +866,7 @@
   $("btn-chord-close").addEventListener("click", () => $("modal-chord").classList.add("hidden"));
   $("modal-chord").querySelector(".modal-backdrop").addEventListener("click", () => $("modal-chord").classList.add("hidden"));
   $("btn-folders-close").addEventListener("click", () => $("modal-folders").classList.add("hidden"));
+  $("modal-folders").querySelector(".modal-backdrop").addEventListener("click", () => $("modal-folders").classList.add("hidden"));
   $("btn-folders-save").addEventListener("click", saveFoldersModal);
 
   // Sync events
@@ -681,6 +913,6 @@
   });
 
   // Boot
-  updateOnlineBadge();
+  updateOfflineStatusInSettings();
   renderLibrary();
 })();

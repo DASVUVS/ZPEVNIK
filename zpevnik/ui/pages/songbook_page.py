@@ -426,12 +426,7 @@ class SongBookPage(QWidget):
         self.btn_import = QPushButton("📂 Import (.txt / .cho)")
         self.btn_import.clicked.connect(self._import_song_file)
 
-        self.btn_sync_transfer = QPushButton("🔄 Přenos / Mobil")
-        self.btn_sync_transfer.setToolTip("Export/Import JSON nebo přenos na mobil/tablet přes 6místný kód")
-        self.btn_sync_transfer.clicked.connect(self._open_sync_dialog)
-
         header_row.addLayout(title_col, 1)
-        header_row.addWidget(self.btn_sync_transfer)
         header_row.addWidget(self.btn_import)
         header_row.addWidget(self.btn_add_manual)
         root.addLayout(header_row)
@@ -523,10 +518,45 @@ class SongBookPage(QWidget):
         self.source_filter.addItem("Všechny zdroje", "all")
         self.source_filter.currentIndexChanged.connect(self._render_library_table)
 
+        self._select_mode: bool = False
+        self._selected_song_ids: set[int] = set()
+
+        self.btn_select_mode = QPushButton("☑️ Vybrat")
+        self.btn_select_mode.setToolTip("Vybrat více písniček najednou pro hromadné přidání do složky nebo smazání")
+        self.btn_select_mode.clicked.connect(self._toggle_select_mode)
+
         f_layout.addWidget(self.lib_search, 1)
         f_layout.addWidget(self.key_filter)
         f_layout.addWidget(self.source_filter)
+        f_layout.addWidget(self.btn_select_mode)
         lib_layout.addWidget(filter_card)
+
+        # Multi-select bulk actions bar (hidden until "Vybrat" is active)
+        self.bulk_bar = Card()
+        bulk_row = QHBoxLayout(self.bulk_bar)
+        bulk_row.setContentsMargins(12, 8, 12, 8)
+        bulk_row.setSpacing(8)
+        self.bulk_count_lbl = QLabel("Vybráno: 0 písniček")
+        self.bulk_count_lbl.setStyleSheet("font-weight: 700; color: #38BDF8; background: transparent;")
+
+        self.btn_bulk_folder = QPushButton("📁 Přidat vybrané do složky…")
+        self.btn_bulk_folder.setObjectName("PrimaryButton")
+        self.btn_bulk_folder.clicked.connect(self._bulk_add_to_folder)
+
+        self.btn_bulk_delete = QPushButton("🗑️ Smazat vybrané")
+        self.btn_bulk_delete.setObjectName("DangerButton")
+        self.btn_bulk_delete.clicked.connect(self._bulk_delete_songs)
+
+        self.btn_bulk_cancel = QPushButton("Zrušit výběr")
+        self.btn_bulk_cancel.clicked.connect(self._toggle_select_mode)
+
+        bulk_row.addWidget(self.bulk_count_lbl)
+        bulk_row.addStretch()
+        bulk_row.addWidget(self.btn_bulk_folder)
+        bulk_row.addWidget(self.btn_bulk_delete)
+        bulk_row.addWidget(self.btn_bulk_cancel)
+        self.bulk_bar.setVisible(False)
+        lib_layout.addWidget(self.bulk_bar)
 
         self.table = QTableWidget(0, 6)
         self.table.setObjectName("LibraryTable")
@@ -1019,7 +1049,11 @@ class SongBookPage(QWidget):
         self.table.setSortingEnabled(False)
         self.table.setRowCount(len(filtered))
         for row, song in enumerate(filtered):
-            it_title = QTableWidgetItem(f"🎵  {song.title}")
+            if self._select_mode:
+                checked_mark = "☑️" if (song.id in self._selected_song_ids) else "☐"
+                it_title = QTableWidgetItem(f"{checked_mark}  {song.title}")
+            else:
+                it_title = QTableWidgetItem(f"🎵  {song.title}")
             it_title.setData(Qt.ItemDataRole.UserRole, song.id)
             it_artist = QTableWidgetItem(song.artist or "—")
 
@@ -1042,6 +1076,7 @@ class SongBookPage(QWidget):
             self.table.setRowHeight(row, 36)
 
         self.table.setSortingEnabled(True)
+        self._update_bulk_bar()
         if self._active_folder_id is not None:
             fname = folder_names_by_id.get(self._active_folder_id, "")
             self.lib_footer.setText(
@@ -1049,6 +1084,73 @@ class SongBookPage(QWidget):
             )
         else:
             self.lib_footer.setText(f"Zobrazeno {len(filtered)} z {len(self._songs)} uložených písniček")
+
+    def _toggle_select_mode(self) -> None:
+        self._select_mode = not self._select_mode
+        if not self._select_mode:
+            self._selected_song_ids.clear()
+        self.btn_select_mode.setText("✕ Hotovo" if self._select_mode else "☑️ Vybrat")
+        self.bulk_bar.setVisible(self._select_mode)
+        self._render_library_table()
+
+    def _update_bulk_bar(self) -> None:
+        cnt = len(self._selected_song_ids)
+        self.bulk_count_lbl.setText(f"Vybráno: {cnt} písniček")
+        self.btn_bulk_folder.setEnabled(cnt > 0)
+        self.btn_bulk_delete.setEnabled(cnt > 0)
+
+    def _bulk_add_to_folder(self) -> None:
+        if not self._selected_song_ids:
+            return
+        folders = self.db.list_folders()
+        if not folders:
+            name, ok = QInputDialog.getText(self, "Nová složka", "Zatím nemáte žádnou složku. Zadejte název nové složky:")
+            if not ok or not name.strip():
+                return
+            try:
+                created = self.db.create_folder(name.strip())
+                folders = [created]
+            except ValueError as exc:
+                QMessageBox.warning(self, "Složka", str(exc))
+                return
+
+        items = [f.name for f in folders]
+        chosen_name, ok = QInputDialog.getItem(
+            self,
+            "Přidat vybrané do složky",
+            f"Vyberte složku pro {len(self._selected_song_ids)} vybraných písniček:",
+            items,
+            0,
+            False,
+        )
+        if not ok or not chosen_name:
+            return
+        target_folder = next((f for f in folders if f.name == chosen_name), None)
+        if not target_folder:
+            return
+        for sid in list(self._selected_song_ids):
+            self.db.add_song_to_folder(sid, target_folder.id)
+        cnt = len(self._selected_song_ids)
+        self._toggle_select_mode()
+        self.refresh_library()
+        QMessageBox.information(self, "Hotovo", f"Do složky „{target_folder.name}“ bylo přidáno {cnt} písniček.")
+
+    def _bulk_delete_songs(self) -> None:
+        if not self._selected_song_ids:
+            return
+        cnt = len(self._selected_song_ids)
+        confirm = QMessageBox.question(
+            self,
+            "Smazat vybrané písničky",
+            f"Opravdu chcete trvale smazat {cnt} vybraných písniček ze Zpěvníku?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        if confirm != QMessageBox.StandardButton.Yes:
+            return
+        for sid in list(self._selected_song_ids):
+            self.db.delete_song(sid)
+        self._toggle_select_mode()
+        self.refresh_library()
 
     def _get_song_at_row(self, row: int) -> SongRecord | None:
         item = self.table.item(row, 0)
@@ -1061,7 +1163,18 @@ class SongBookPage(QWidget):
 
     def _on_table_clicked(self, row: int, col: int) -> None:
         song = self._get_song_at_row(row)
-        if not song:
+        if not song or song.id is None:
+            return
+        if self._select_mode:
+            if song.id in self._selected_song_ids:
+                self._selected_song_ids.remove(song.id)
+            else:
+                self._selected_song_ids.add(song.id)
+            item = self.table.item(row, 0)
+            if item is not None:
+                mark = "☑️" if song.id in self._selected_song_ids else "☐"
+                item.setText(f"{mark}  {song.title}")
+            self._update_bulk_bar()
             return
         if col == 2:
             self._open_song_folders_dialog(song)
@@ -1069,7 +1182,7 @@ class SongBookPage(QWidget):
         self.open_song(song)
 
     def _on_table_double_clicked(self, row: int, col: int) -> None:
-        if col == 2:
+        if self._select_mode or col == 2:
             return
         song = self._get_song_at_row(row)
         if song:
@@ -1195,11 +1308,31 @@ class SongBookPage(QWidget):
         self.btn_online_search.setEnabled(True)
         self.online_status.setText(f"❌ Chyba vyhledávání: {err}")
 
+    def _is_online_hit_downloaded(self, hit: OnlineSongResult) -> bool:
+        hit_url = (hit.url or "").strip().lower()
+        hit_key = (
+            (hit.title or "").strip().lower(),
+            (hit.artist or "").strip().lower(),
+            (hit.source or "").strip().lower(),
+        )
+        for s in self._songs:
+            if hit_url and (s.source_url or "").strip().lower() == hit_url:
+                return True
+            if (
+                (s.title or "").strip().lower(),
+                (s.artist or "").strip().lower(),
+                (s.source or "").strip().lower(),
+            ) == hit_key:
+                return True
+        return False
+
     def _build_online_result_card(self, hit: OnlineSongResult) -> QFrame:
         card = Card()
         row = QHBoxLayout(card)
         row.setContentsMargins(14, 10, 14, 10)
         row.setSpacing(10)
+
+        already_downloaded = self._is_online_hit_downloaded(hit)
 
         info_col = QVBoxLayout()
         info_col.setSpacing(3)
@@ -1214,6 +1347,14 @@ class SongBookPage(QWidget):
             rec = QLabel("★ Nejlepší verze")
             rec.setObjectName("GifHintBadge")
             top_line.addWidget(rec)
+
+        downloaded_badge = QLabel("✅ Tuto píseň už máte staženou")
+        downloaded_badge.setStyleSheet(
+            "background-color: rgba(34, 197, 94, 0.16); color: #86EFAC; border: 1px solid rgba(34, 197, 94, 0.4); "
+            "border-radius: 6px; padding: 2px 8px; font-size: 11px; font-weight: 700;"
+        )
+        downloaded_badge.setVisible(already_downloaded)
+        top_line.addWidget(downloaded_badge)
         top_line.addStretch()
 
         meta_parts = [hit.source]
@@ -1225,9 +1366,13 @@ class SongBookPage(QWidget):
         info_col.addLayout(top_line)
         info_col.addWidget(meta_lbl)
 
-        btn_dl = QPushButton("⬇️ Stáhnout do knihovny")
-        btn_dl.setObjectName("PrimaryButton")
-        btn_dl.clicked.connect(lambda _c=False, h=hit, b=btn_dl: self._download_online_song(h, b, copy_only=False))
+        btn_dl = QPushButton("✅ Staženo (stáhnout znovu)" if already_downloaded else "⬇️ Stáhnout do knihovny")
+        btn_dl.setObjectName("PrimaryButton" if not already_downloaded else "")
+        btn_dl.clicked.connect(
+            lambda _c=False, h=hit, b=btn_dl, badge=downloaded_badge: self._download_online_song(
+                h, b, copy_only=False, downloaded_badge=badge
+            )
+        )
 
         btn_copy = QPushButton("📋 Zkopírovat")
         btn_copy.clicked.connect(lambda _c=False, h=hit, b=btn_copy: self._download_online_song(h, b, copy_only=True))
@@ -1251,7 +1396,24 @@ class SongBookPage(QWidget):
         row.addWidget(btn_yt)
         return card
 
-    def _download_online_song(self, hit: OnlineSongResult, btn: QPushButton, copy_only: bool) -> None:
+    def _download_online_song(
+        self,
+        hit: OnlineSongResult,
+        btn: QPushButton,
+        copy_only: bool,
+        downloaded_badge: QLabel | None = None,
+    ) -> None:
+        if not copy_only and self._is_online_hit_downloaded(hit):
+            confirm = QMessageBox.question(
+                self,
+                "Písnička už je v knihovně",
+                f"Tuto píseň („{hit.title}“ — {hit.source}) už máte staženou v knihovně.\n\n"
+                "Chcete ji přesto stáhnout znovu?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            )
+            if confirm != QMessageBox.StandardButton.Yes:
+                return
+
         orig_text = btn.text()
         btn.setEnabled(False)
         btn.setText("⏳ Stahuji…")
@@ -1262,8 +1424,8 @@ class SongBookPage(QWidget):
         def _ok(payload: tuple[str, str]) -> None:
             chordpro, key = payload
             btn.setEnabled(True)
-            btn.setText(orig_text)
             if copy_only:
+                btn.setText(orig_text)
                 plain = render_chordpro_to_plain(chordpro, 0, self._notation)
                 clip = QGuiApplication.clipboard()
                 if clip:
@@ -1281,8 +1443,15 @@ class SongBookPage(QWidget):
                 if self._active_folder_id is not None and saved.id is not None:
                     self.db.add_song_to_folder(saved.id, self._active_folder_id)
                 self.refresh_library()
+                if downloaded_badge is not None:
+                    downloaded_badge.setVisible(True)
+                btn.setText("✅ Staženo (stáhnout znovu)")
+                btn.setObjectName("")
+                btn.style().unpolish(btn)
+                btn.style().polish(btn)
                 self.online_status.setText(f"✅ Uloženo do knihovny: {saved.title} (tónina {saved.key})")
-                self.open_song(saved)
+                if self.config.open_song_after_download:
+                    self.open_song(saved)
 
         def _err(msg: str) -> None:
             btn.setEnabled(True)

@@ -33,6 +33,7 @@ class AppConfig:
     github_token: str = ""
     auto_check_updates: bool = True
     open_folder_after_done: bool = False
+    open_song_after_download: bool = False
     sidebar_collapsed: bool = False
 
     def __post_init__(self) -> None:

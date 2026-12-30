@@ -28,10 +28,11 @@ def test_main_window_and_pages_smoke(tmp_path: Path) -> None:
     # Default page on startup is Zpěvník (index 0)
     assert win.stack.currentIndex() == 0
 
-    # Switch across all 3 pages (Zpěvník, Knihovna, Nastavení)
-    for idx in range(3):
+    # Switch across all 4 pages (Zpěvník, Import / Export, Knihovna, Nastavení)
+    for idx in range(4):
         win.switch_page(idx)
         assert win.stack.currentIndex() == idx
+    assert win.transfer_page.generated_code_lbl.minimumHeight() >= 70
 
     # Test NoWheelChangeFilter prevents wheel event from changing QComboBox selection
     wheel_filter = NoWheelChangeFilter(app)

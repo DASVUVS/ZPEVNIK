@@ -31,13 +31,16 @@ _NOTE_TO_SEMITONE_CZ: dict[str, int] = {
     "H": 11,
 }
 
-# Comprehensive musical chord regex (supports C, Ami, F#m7, G/H, Dmaj7, Bb, Es, Csus4, E7/G#, etc.)
+# Comprehensive musical chord regex (supports C, Ami, F#m7, G/H, Dmaj7, Bb, Es, Csus4, E7+, Hmi7/5-, G6/9, C°7, etc.)
 _ROOT_PAT = r"(?:Cis|Dis|Fis|Gis|Ais|Des|Ges|Ces|Es|As|[A-H](?:#|b)?)"
 _QUALITY_PAT = (
-    r"(?:maj|min|mi|m|dim|aug|sus|add|M)?"
+    r"(?:maj|min|mi|m|dim|aug|sus|add|M|°|ø)?"
     r"(?:2|4|5|6|7|9|11|13)?"
-    r"(?:(?:maj|min|mi|m|dim|aug|sus|add)(?:2|4|5|6|7|9|11|13)?)?"
-    r"(?:(?:#|b|\+|-)(?:5|9|11|13))*"
+    r"(?:(?:maj|min|mi|m|dim|aug|sus|add|°|ø)(?:2|4|5|6|7|9|11|13)?)?"
+    r"(?:(?:#|b|\+|-)(?:5|7|9|11|13)?)?"
+    r"(?:(?:#|b|\+|-)(?:5|7|9|11|13))*"
+    r"(?:/(?:4|5[+-b#]?|6|7[+-]?|9[+-b#]?|11[#+-]?|13[b+-]?))?"
+    r"(?:\((?:add|sus|maj|min|b|#|\+|-)?[0-9]{1,2}[+-]?\))?"
 )
 _BASS_PAT = rf"(?:/{_ROOT_PAT})?"
 
@@ -50,6 +53,8 @@ _SECTION_KEYWORDS = {
     "refrén", "refren", "ref", "r", "sloka", "mezihra", "dohra", "předehra", "predehra",
     "coda", "instrumental", "ending", "hook", "tag",
 }
+
+_CHORD_LINE_FILLER_RE = re.compile(r"^(?:[|/\\\-–—.,:;*]+|\(?[x×]?\d+[x×]?\)?|N\.?C\.?)$", re.IGNORECASE)
 
 
 def is_section_marker(token: str) -> bool:
@@ -67,9 +72,9 @@ def is_section_marker(token: str) -> bool:
 
 
 def is_valid_chord(token: str) -> bool:
-    """Return True if token is a valid musical chord symbol (e.g., C, Ami, F#m7, G/H, Dmaj7, Bb)."""
-    cleaned = token.strip().strip(".,;:|()")
-    if not cleaned or len(cleaned) > 14:
+    """Return True if token is a valid musical chord symbol (e.g., C, Ami, F#m7, G/H, Dmaj7, E7+, Hmi7/5-)."""
+    cleaned = token.strip().strip(".,;:|()*")
+    if not cleaned or len(cleaned) > 16:
         return False
     if cleaned.lower() in _SECTION_KEYWORDS:
         return False
@@ -77,7 +82,6 @@ def is_valid_chord(token: str) -> bool:
     if not m:
         return False
     root = m.group("root")
-    # Guard against Czech words like "A" or "I" unless clearly paired, or invalid roots
     if root not in _NOTE_TO_SEMITONE_INTL:
         return False
     return True
@@ -184,7 +188,8 @@ def _is_chord_line(line: str) -> bool:
     if stripped.startswith("[") and stripped.endswith("]") and is_section_marker(stripped[1:-1]):
         return False
 
-    tokens = [t.strip(".,;:|()") for t in stripped.split() if t.strip(".,;:|()")]
+    raw_tokens = [t for t in stripped.split() if t and not _CHORD_LINE_FILLER_RE.match(t)]
+    tokens = [t.strip(".,;:|()*") for t in raw_tokens if t.strip(".,;:|()*")]
     if not tokens:
         return False
 
@@ -193,7 +198,7 @@ def _is_chord_line(line: str) -> bool:
         return False
 
     valid_count = sum(1 for t in tokens if is_valid_chord(t))
-    # Require at least 75% of tokens on the line to be valid chords (and >=1 valid chord)
+    # Require at least 75% of meaningful tokens on the line to be valid chords (and >=1 valid chord)
     return valid_count > 0 and (valid_count / len(tokens)) >= 0.75
 
 
@@ -427,6 +432,30 @@ def render_chordpro_to_html(
             if l_line:
                 esc_l = html_lib.escape(l_line).replace(" ", "&nbsp;")
                 blocks.append(f"<div style='color: #F1F5F9; line-height: 1.35;'>{esc_l}</div>")
+        elif _is_chord_line(line):
+            src_cz = _detect_source_is_czech(content)
+            parts = []
+            last = 0
+            for m in re.finditer(r"\S+", line):
+                if m.start() > last:
+                    parts.append("&nbsp;" * (m.start() - last))
+                raw_tok = m.group(0)
+                cleaned = raw_tok.strip(".,;:|()*")
+                if is_valid_chord(cleaned):
+                    t_tok = transpose_chord(cleaned, transpose_offset, notation, source_is_czech=src_cz)
+                    esc_tok = html_lib.escape(t_tok)
+                    encoded_tok = quote(t_tok, safe="")
+                    parts.append(
+                        f"<a href='chord:{encoded_tok}' "
+                        f"style='color: #38BDF8; text-decoration: none; font-weight: 700;'>{esc_tok}</a>"
+                    )
+                else:
+                    parts.append(f"<span style='color: #94A3B8;'>{html_lib.escape(raw_tok)}</span>")
+                last = m.end()
+            blocks.append(
+                f"<div style='color: #38BDF8; font-weight: 700; line-height: 1.25; margin-top: 4px;'>"
+                f"{''.join(parts)}</div>"
+            )
         else:
             esc = html_lib.escape(line).replace(" ", "&nbsp;")
             blocks.append(f"<div style='color: #F1F5F9; line-height: 1.45;'>{esc}</div>")

@@ -5,7 +5,7 @@ are automatically populated with the exact git commit & UTC timestamp.
 """
 
 APP_NAME = "Zpěvník"
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
 BUILD_COMMIT = "dev"
 BUILD_SHORT_SHA = "dev"
 BUILD_DATE = ""

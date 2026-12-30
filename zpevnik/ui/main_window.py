@@ -35,6 +35,7 @@ from zpevnik.core.updater import (
 from zpevnik.ui.pages.library_page import LibraryPage
 from zpevnik.ui.pages.settings_page import SettingsPage
 from zpevnik.ui.pages.songbook_page import SongBookPage
+from zpevnik.ui.pages.transfer_page import TransferPage
 from zpevnik.ui.widgets import SimpleWorkerThread
 from zpevnik.utils.file_utils import get_asset_path, open_folder
 
@@ -217,8 +218,9 @@ TOOL_MENU_ITEMS: list[tuple[str, str, str, int]] = [
 
 # Bottom section: always pinned at the bottom above Output & Updates
 BOTTOM_MENU_ITEMS: list[tuple[str, str, str, int]] = [
-    ("library", "🗂️", "Knihovna", 1),
-    ("settings", "⚙️", "Nastavení", 2),
+    ("transfer", "🔄", "Import / Export", 1),
+    ("library", "🗂️", "Knihovna", 2),
+    ("settings", "⚙️", "Nastavení", 3),
 ]
 
 SIDEBAR_EXPANDED_WIDTH = 248
@@ -462,15 +464,18 @@ class MainWindow(QMainWindow):
         # --- Pages stack (indices match TOOL_MENU_ITEMS + BOTTOM_MENU_ITEMS) ---
         self.stack = QStackedWidget()
         self.songbook_page = SongBookPage(self.config)
+        self.transfer_page = TransferPage(self.songbook_page.db, self.config)
         self.library_page = LibraryPage(self.config)
         self.settings_page = SettingsPage(self.config)
+        self.transfer_page.library_changed.connect(self.songbook_page.refresh_library)
         self.settings_page.request_update_check.connect(self.open_update_dialog)
         self.library_page.output_dir_changed.connect(self.settings_page.sync_output_dir)
         self.settings_page.output_dir_changed.connect(lambda _p: self.library_page.refresh())
 
         self.stack.addWidget(self.songbook_page)    # 0
-        self.stack.addWidget(self.library_page)     # 1
-        self.stack.addWidget(self.settings_page)    # 2
+        self.stack.addWidget(self.transfer_page)    # 1
+        self.stack.addWidget(self.library_page)     # 2
+        self.stack.addWidget(self.settings_page)    # 3
 
         root.addWidget(self.sidebar)
         root.addWidget(self.stack, 1)
@@ -534,7 +539,7 @@ class MainWindow(QMainWindow):
             btn.style().polish(btn)
         if index == 0:
             self.songbook_page.refresh_library()
-        elif index == 1:
+        elif index == 2:
             self.library_page.refresh()
 
     def _background_update_check(self) -> None:
