@@ -426,7 +426,12 @@ class SongBookPage(QWidget):
         self.btn_import = QPushButton("📂 Import (.txt / .cho)")
         self.btn_import.clicked.connect(self._import_song_file)
 
+        self.btn_sync_transfer = QPushButton("🔄 Přenos / Mobil")
+        self.btn_sync_transfer.setToolTip("Export/Import JSON nebo přenos na mobil/tablet přes 6místný kód")
+        self.btn_sync_transfer.clicked.connect(self._open_sync_dialog)
+
         header_row.addLayout(title_col, 1)
+        header_row.addWidget(self.btn_sync_transfer)
         header_row.addWidget(self.btn_import)
         header_row.addWidget(self.btn_add_manual)
         root.addLayout(header_row)
@@ -1625,3 +1630,11 @@ class SongBookPage(QWidget):
             self.db.delete_song(self._current_song.id)
             self._current_song = None
             self._back_to_library()
+
+    def _open_sync_dialog(self) -> None:
+        from zpevnik.ui.sync_dialog import SyncTransferDialog
+
+        dlg = SyncTransferDialog(self.db, self.config, parent=self)
+        dlg.library_changed.connect(self.refresh_library)
+        dlg.exec()
+

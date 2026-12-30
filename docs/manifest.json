@@ -1,0 +1,26 @@
+{
+  "name": "Zpěvník — Akordy a texty offline",
+  "short_name": "Zpěvník",
+  "description": "Offline zpěvník s akordy, transpozicí, kytarovými diagramy, auto-scrollem a přenosem mezi PC, Androidem a iOS.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0B0E14",
+  "theme_color": "#0B0E14",
+  "lang": "cs",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
