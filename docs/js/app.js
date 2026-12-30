@@ -37,12 +37,14 @@
   let selectMode = false;
   let selectedSongIds = new Set();
   let foldersModalMode = "single"; // "single" | "bulk"
+  let hideChords = false;
 
   // Auto-scroll & Wake Lock
   let autoScrollRunning = false;
   let autoScrollFrame = null;
   let autoScrollLastTs = 0;
   let autoScrollAccum = 0;
+  let autoScrollLastY = 0;
   let wakeLockSentinel = null;
   let deferredInstallPrompt = null;
   let toastTimer = null;
@@ -322,11 +324,17 @@
     $("trans-badge").textContent = off > 0 ? `+${off}` : String(off);
     $("btn-notation-toggle").textContent = settings.notation === "cz" ? "České" : "Mezinárodní";
 
+    const chordsBtn = $("btn-chords-toggle");
+    chordsBtn.textContent = hideChords ? "Zobrazit akordy" : "Schovat akordy";
+    chordsBtn.classList.toggle("is-active", hideChords);
+
+    $("reader-controls").classList.toggle("is-sticky", settings.stickyControls !== false);
+
     const spd = Math.max(1, Math.min(10, Number(settings.scrollSpeed) || 4));
     $("scroll-speed").value = String(spd);
     $("scroll-speed-val").textContent = String(spd);
 
-    // Drawn SVG Guitar Chord Diagrams Strip (like Desktop!)
+    // Drawn SVG Guitar Chord Diagrams Strip (hidden when hideChords is active)
     const uniqueChords = extractUniqueChords(song.content, off, settings.notation);
     const diagStrip = $("reader-chord-diagrams");
     diagStrip.innerHTML = uniqueChords
@@ -337,10 +345,11 @@
           `</button>`
       )
       .join("");
-    diagStrip.classList.toggle("hidden", uniqueChords.length === 0);
+    diagStrip.classList.toggle("hidden", hideChords || uniqueChords.length === 0);
 
     const body = $("reader-body");
     body.style.fontSize = `${settings.fontSize}px`;
+    body.classList.toggle("chords-hidden", hideChords);
     body.innerHTML = renderChordProToHtml(song.content, off, settings.notation);
   }
 
@@ -349,10 +358,10 @@
     $("modal-chord").classList.remove("hidden");
   }
 
-  // ==================== TOUCH SWIPE-BACK GESTURE IN READER ====================
+  // ==================== iOS-STYLE LEFT-EDGE SWIPE-BACK & SCROLL-UP STOP ====================
   let touchStartX = 0;
   let touchStartY = 0;
-  let touchStartedOnScrollable = false;
+  let touchIsLeftEdge = false;
 
   const readerEl = $("view-reader");
   readerEl.addEventListener(
@@ -360,12 +369,26 @@
     (e) => {
       if (e.touches.length !== 1) return;
       const target = e.target;
-      // Don't hijack horizontal scrolling inside chord diagrams or slider dragging
-      touchStartedOnScrollable = Boolean(
+      const blocked = Boolean(
         target.closest(".chord-diagrams-strip") || target.closest("input[type='range']")
       );
       touchStartX = e.touches[0].clientX;
       touchStartY = e.touches[0].clientY;
+      // Like iOS native back gesture: ONLY trigger when starting near the left edge (<= 36px)
+      touchIsLeftEdge = !blocked && touchStartX <= 36;
+    },
+    { passive: true }
+  );
+
+  readerEl.addEventListener(
+    "touchmove",
+    (e) => {
+      if (!autoScrollRunning || e.touches.length !== 1) return;
+      // Finger dragging DOWN scrolls the page UP -> immediately stop auto-scroll!
+      const dy = e.touches[0].clientY - touchStartY;
+      if (dy > 18) {
+        stopAutoScroll();
+      }
     },
     { passive: true }
   );
@@ -373,13 +396,35 @@
   readerEl.addEventListener(
     "touchend",
     (e) => {
-      if (touchStartedOnScrollable || e.changedTouches.length !== 1) return;
+      if (!touchIsLeftEdge || e.changedTouches.length !== 1) return;
       const dx = e.changedTouches[0].clientX - touchStartX;
       const dy = e.changedTouches[0].clientY - touchStartY;
-      // Clean rightward swipe with minimal vertical drift -> go back to library
-      if (dx > 75 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+      if (dx > 72 && Math.abs(dx) > Math.abs(dy) * 1.5) {
         switchTab("library");
       }
+    },
+    { passive: true }
+  );
+
+  // Stop auto-scroll if user scrolls upward with mouse wheel or scrollbar
+  window.addEventListener(
+    "wheel",
+    (e) => {
+      if (autoScrollRunning && e.deltaY < 0) {
+        stopAutoScroll();
+      }
+    },
+    { passive: true }
+  );
+
+  window.addEventListener(
+    "scroll",
+    () => {
+      const y = window.scrollY;
+      if (autoScrollRunning && y < autoScrollLastY - 4) {
+        stopAutoScroll();
+      }
+      autoScrollLastY = y;
     },
     { passive: true }
   );
@@ -390,7 +435,6 @@
     if (!song) return;
     const lines = String(song.content || "").split("\n").length;
     const body = $("reader-body");
-    // Dynamically choose 1 or 2 columns and font size so the song fits on 1 A4 page
     let cols = lines > 30 ? 2 : 1;
     let pt = 9.5;
     if (lines > 95) pt = 6.8;
@@ -404,7 +448,6 @@
 
   // ==================== AUTO-SCROLL ====================
   function speedToPxPerSec(level) {
-    // 1..10 -> smooth 10..82 px/s
     return 10 + (Math.max(1, Math.min(10, level)) - 1) * 8;
   }
 
@@ -430,6 +473,7 @@
     autoScrollRunning = true;
     autoScrollLastTs = performance.now();
     autoScrollAccum = 0;
+    autoScrollLastY = window.scrollY;
     $("btn-autoscroll").textContent = "⏸ Pauza";
 
     const step = (ts) => {
@@ -442,6 +486,7 @@
         const move = Math.floor(autoScrollAccum);
         autoScrollAccum -= move;
         window.scrollBy(0, move);
+        autoScrollLastY = window.scrollY;
       }
       if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) {
         stopAutoScroll();
@@ -688,6 +733,7 @@
     updateOfflineStatusInSettings();
     $("setting-notation").value = settings.notation;
     $("setting-fontsize-val").textContent = String(settings.fontSize);
+    $("setting-sticky-controls").checked = settings.stickyControls !== false;
     $("setting-wakelock").checked = Boolean(settings.wakeLock);
     const bytes = new Blob([localStorage.getItem("zpevnik_pwa_data_v1") || ""]).size;
     $("storage-stats").textContent =
@@ -825,6 +871,11 @@
     renderReaderContent();
   });
 
+  $("btn-chords-toggle").addEventListener("click", () => {
+    hideChords = !hideChords;
+    renderReaderContent();
+  });
+
   $("btn-font-down").addEventListener("click", () => {
     settings.fontSize = Math.max(12, (settings.fontSize || 16) - 1);
     Storage.saveSettings(settings);
@@ -899,6 +950,11 @@
     settings.fontSize = Math.min(28, settings.fontSize + 1);
     Storage.saveSettings(settings);
     renderSettings();
+  });
+  $("setting-sticky-controls").addEventListener("change", (e) => {
+    settings.stickyControls = e.target.checked;
+    Storage.saveSettings(settings);
+    $("reader-controls").classList.toggle("is-sticky", settings.stickyControls);
   });
   $("setting-wakelock").addEventListener("change", (e) => {
     settings.wakeLock = e.target.checked;

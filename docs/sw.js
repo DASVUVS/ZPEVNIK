@@ -1,4 +1,4 @@
-const CACHE_NAME = "zpevnik-pwa-v2";
+const CACHE_NAME = "zpevnik-pwa-v3";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -11,6 +11,14 @@ const APP_SHELL = [
   "./js/app.js",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
+  "./icons/add.png",
+  "./icons/delete.png",
+  "./icons/edit.png",
+  "./icons/filter.png",
+  "./icons/search.png",
+  "./icons/settings.png",
+  "./icons/tab-songbook.png",
+  "./icons/transfer.png",
 ];
 
 self.addEventListener("install", (event) => {
@@ -38,7 +46,6 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
 
   const url = new URL(req.url);
-  // Never intercept external relay requests (ntfy.sh)
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(

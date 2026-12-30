@@ -47,7 +47,8 @@ function loadSettings() {
     notation: "cz",
     fontSize: 16,
     wakeLock: true,
-    scrollSpeed: 28,
+    stickyControls: true,
+    scrollSpeed: 4,
   };
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
