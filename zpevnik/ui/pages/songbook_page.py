@@ -423,11 +423,7 @@ class SongBookPage(QWidget):
         self.btn_add_manual.setObjectName("PrimaryButton")
         self.btn_add_manual.clicked.connect(self._add_song_manual)
 
-        self.btn_import = QPushButton("📂 Import (.txt / .cho)")
-        self.btn_import.clicked.connect(self._import_song_file)
-
         header_row.addLayout(title_col, 1)
-        header_row.addWidget(self.btn_import)
         header_row.addWidget(self.btn_add_manual)
         root.addLayout(header_row)
 
@@ -564,6 +560,7 @@ class SongBookPage(QWidget):
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.table.verticalHeader().setVisible(False)
         self.table.setShowGrid(False)
         self.table.setSortingEnabled(True)

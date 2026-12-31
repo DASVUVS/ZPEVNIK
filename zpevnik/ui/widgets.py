@@ -9,13 +9,14 @@ from typing import Any, Callable
 from PySide6.QtCore import QEvent, QObject, Qt, QThread, Signal
 from PySide6.QtGui import QDragEnterEvent, QDragLeaveEvent, QDropEvent, QMouseEvent
 from PySide6.QtWidgets import (
+    QAbstractScrollArea,
     QAbstractSlider,
     QAbstractSpinBox,
     QComboBox,
     QFileDialog,
     QFrame,
     QLabel,
-    QScrollArea,
+    QScrollBar,
     QVBoxLayout,
     QWidget,
 )
@@ -25,21 +26,23 @@ class NoWheelChangeFilter(QObject):
     """Global Qt event filter that blocks MouseWheel from changing dropdown/spinbox/slider values.
 
     Instead of modifying the hovered control's value, forwards the scroll event to
-    the nearest enclosing QScrollArea so page scrolling stays smooth and predictable.
+    the nearest enclosing scrollable area so page scrolling stays smooth and predictable.
     """
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
-        if event.type() == QEvent.Type.Wheel and isinstance(
-            watched, (QComboBox, QAbstractSpinBox, QAbstractSlider)
+        if (
+            event.type() == QEvent.Type.Wheel
+            and isinstance(watched, (QComboBox, QAbstractSpinBox, QAbstractSlider))
+            and not isinstance(watched, QScrollBar)
         ):
             # Allow scrolling inside an open combo dropdown popup list
             if isinstance(watched, QComboBox) and watched.view() and watched.view().isVisible():
                 return False
 
-            # Forward wheel scroll to nearest parent QScrollArea
+            # Forward wheel scroll to nearest parent QAbstractScrollArea (QScrollArea, QTableWidget, etc.)
             parent = watched.parentWidget()
             while parent is not None:
-                if isinstance(parent, QScrollArea):
+                if isinstance(parent, QAbstractScrollArea):
                     bar = parent.verticalScrollBar()
                     if bar is not None and bar.isVisible():
                         delta = event.angleDelta().y()  # type: ignore[attr-defined]

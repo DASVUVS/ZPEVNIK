@@ -342,5 +342,55 @@ def test_scraper_preserves_inline_chord_alignment() -> None:
     assert "Jdu k&nbsp;vodě" in typo  # normal space before 'k' stays breakable
 
 
+def test_song_list_mouse_wheel_scrolling_with_global_filter(tmp_path):
+    """Ensure NoWheelChangeFilter does not block mouse wheel scrolling on the song library table."""
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+    from PySide6.QtWidgets import QApplication
+
+    from zpevnik.config import AppConfig
+    from zpevnik.core.songbook_db import SongBookDB, SongRecord
+    from zpevnik.ui.pages.songbook_page import SongBookPage
+    from zpevnik.ui.widgets import NoWheelChangeFilter
+
+    app = QApplication.instance() or QApplication([])
+    wheel_filter = NoWheelChangeFilter(app)
+    app.installEventFilter(wheel_filter)
+
+    try:
+        db = SongBookDB(tmp_path / "scroll_songs.db")
+        for i in range(40):
+            db.add_song(f"Píseň {i:02d}", "Test", "[C]Text")
+
+        cfg = AppConfig(output_dir=str(tmp_path))
+        page = SongBookPage(cfg, db=db)
+        page.resize(900, 480)
+        page.show()
+        app.processEvents()
+
+        bar = page.table.verticalScrollBar()
+        assert bar.maximum() > 0
+        assert bar.value() == 0
+
+        wheel_evt = QWheelEvent(
+            QPointF(100, 100),
+            QPointF(100, 100),
+            QPoint(0, 0),
+            QPoint(0, -120),
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+            Qt.ScrollPhase.NoScrollPhase,
+            False,
+        )
+        QApplication.sendEvent(page.table.viewport(), wheel_evt)
+        app.processEvents()
+
+        assert bar.value() > 0, "Mouse wheel scrolling on SongBookPage.table must move the vertical scrollbar"
+        assert not hasattr(page, "btn_import"), "Top-right Import button should be removed"
+        page.close()
+    finally:
+        app.removeEventFilter(wheel_filter)
+
+
 
 
